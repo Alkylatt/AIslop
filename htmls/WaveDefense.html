@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Turret Defense</title>
+<style>
+:root{--bg:#070a18;--fg:#dfe8ff;--ac:#4fd1ff;color-scheme:dark}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;overflow:hidden}
+#wrap{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
+canvas{max-width:100%;max-height:100%;aspect-ratio:5/4;cursor:crosshair}
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.box{pointer-events:auto;background:linear-gradient(160deg,#111c4cee,#080c24f2);border:1px solid #3a52b0;border-radius:16px;padding:24px 30px;box-shadow:0 12px 50px #000a,0 0 0 1px #4fd1ff22;text-align:center;max-width:420px}
+button{background:var(--ac);color:#001;border:0;border-radius:8px;padding:10px 22px;font-size:16px;font-weight:700;cursor:pointer;margin-top:12px}
+h1,h2{margin:0 0 8px}p{margin:5px 0;font-size:14px;opacity:.9}select{background:#10163a;color:var(--fg);border:1px solid #2a3a7a;border-radius:6px;padding:4px 8px;font-size:14px}button:hover{filter:brightness(1.15)}.row{display:flex;gap:10px;margin:10px 0}.card{flex:1;min-width:0;background:#0a1030;border:1px solid #2a3a7a;border-radius:10px;padding:10px 8px}.lbl{font-size:11px;letter-spacing:.14em;color:#7fb4ff;font-weight:700;margin-bottom:8px}.card select{width:100%}.card .d{font-size:11px;opacity:.65;margin-top:8px}.wide{max-width:680px;width:92vw}.lh{font-size:12px;letter-spacing:.2em;color:#4fd1ff;margin:14px 0 0}.next{margin-top:14px}
+</style></head><body><div id="wrap"><canvas id="c" width="800" height="640"></canvas><div id="ov"></div></div>
+<script>
+(() => {
+'use strict';
+/**
+ * ARCHITECTURE
+ * Flow: start screen -> Game.restart() -> beginWave(n) -> playing -> wave clear -> intermission -> beginWave(n+1) ... -> game over.
+ * Game owns loop/state/managers. InputManager=input, Camera=shake, EntityManager=safe entity lists (deferred add, sweep removal),
+ * WaveManager=procedural waves, CollisionSystem=all hit tests, EffectManager=pooled particles+rings, AudioManager=procedural WebAudio,
+ * UIManager=HUD+overlays, Turret=rendering/aim only, WeaponLoadout=slots, Weapon/Projectile/Ability/Enemy = extensible bases.
+ * Classes are referenced from configs by NAME via registries (ENEMIES, WEAPONS, PROJECTILES, ABILITIES) at the bottom.
+ * ADD ENEMY: add ENEMY_CONFIG entry (cost/minWave/weight drive waves) + `class X extends Enemy{static configKey='X'}` (override behave/draw/onDeath) + register in ENEMIES.
+ * ADD WEAPON: add WEAPON_CONFIG entry (key, cooldown, projectile name...), subclass Weapon if needed, register in WEAPONS (and a Projectile subclass in PROJECTILES).
+ * ADD ABILITY: add ABILITY_CONFIG entry, subclass Ability (onActivate/update/render), register in ABILITIES; Game triggers via PLAYER_CONFIG.abilityKey.
+ * CHANGE LOADOUT: edit PLAYER_CONFIG.loadout or call game.loadout.setSlot(index,'WeaponName') at runtime (slot keys come from the weapon config).
+ * TUNE DIFFICULTY: WAVE_CONFIG (budget growth, intervals, multipliers, spikes) and per-enemy cost/weight/minWave in ENEMY_CONFIG.
+ * COLLISION: projectiles hit overlapping enemies nearest-the-turret first; each hit consumes 1 pierce, so a non-piercing shot stops on a Shielder.
+ * Enemy.hurtCircle(x,y,r,dmg,aoe) is the single damage entry (swarm groups resolve per unit). Interceptors scan for projectiles flagged
+ * `interceptable` (missiles) within range and call neutralize(). Broadphase is simple radius checks (enough for ~100 enemies); a grid can slot into CollisionSystem.
+ * Pooling: particles are pooled; projectiles/enemies use lightweight allocation with swap-free sweep.
+ */
+const TAU = Math.PI * 2;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist2 = (ax, ay, bx, by) => (ax - bx) ** 2 + (ay - by) ** 2;
+
+/* ---------------- CONFIG ---------------- */
+const GAME_CONFIG = { W: 800, H: 640, defenseY: 585, maxDt: 0.05, gridSize: 40, gridScroll: 12, starCount: 70, spawnY: -24, spawnFade: 0.4, bannerTime: 1.8 };
+const PLAYER_CONFIG = { health: 5, x: 400, y: 622, barrel: 30, baseR: 20, recoilKick: 9, recoilRecover: 70,
+  loadout: ['Handgun', 'SniperRifle', 'LandmineLauncher', 'MissileLauncher'], abilityKey: 'e', moveSpeed: 320,
+  ability: 'CarpetBombAirstrike', optionalWeapons: ['SniperRifle', 'LandmineLauncher', 'MissileLauncher', 'Gatling', 'Incendiary'], abilityOptions: ['CarpetBombAirstrike', 'FighterStrafing'] };
+const ENEMY_CONFIG = {
+  Walker: { name: 'Walker', maxHealth: 30, speed: 55, radius: 13, damageOnReachBottom: 1, scoreValue: 10, color: '#7f9bd6', shape: 'circle', armor: 0, isBasicEnemy: true, cost: 1, minWave: 1, weight: 10 },
+  Dasher: { name: 'Dasher', maxHealth: 25, speed: 60, radius: 13, damageOnReachBottom: 1, scoreValue: 20, color: '#ffb02e', shape: 'triangle', armor: 0, isBasicEnemy: true, cost: 2, minWave: 2, weight: 6, dashSpeed: 420, dashTime: 0.3, dashCooldown: 1.6 },
+  Swarmer: { name: 'Swarmer', maxHealth: 0, unitHealth: 10, unitCount: 10, unitRadius: 6, speed: 70, radius: 40, damageOnReachBottom: 1, scoreValue: 4, color: '#ff5d8f', shape: 'circle', armor: 0, isBasicEnemy: true, cost: 6, minWave: 3, weight: 4, formation: 'swarm', spacing: 16, cohesion: 3, spread: 60, wander: 55 },
+  Shielder: { name: 'Shielder', maxHealth: 150, speed: 25, radius: 14, halfW: 65, halfH: 14, damageOnReachBottom: 2, scoreValue: 60, color: '#27c9a8', shape: 'square', armor: 1, canBlockProjectiles: true, isBasicEnemy: false, cost: 5, minWave: 4, weight: 3, onDeathEffects: { particles: 40, shake: 4 } },
+  Splitter: { name: 'Splitter', maxHealth: 70, speed: 45, radius: 20, damageOnReachBottom: 1, scoreValue: 35, color: '#a6e22e', shape: 'hexagon', armor: 0, isBasicEnemy: false, cost: 3, minWave: 5, weight: 4, splitMin: 2, splitMax: 4, childHealth: 0.4, childSpeed: 1.4, childRadius: 0.55, onDeathEffects: { particles: 20, shake: 2 } },
+  Interceptor: { name: 'Interceptor', maxHealth: 60, speed: 40, radius: 15, damageOnReachBottom: 2, scoreValue: 50, color: '#d24bff', shape: 'diamond', armor: 0, isBasicEnemy: false, cost: 4, minWave: 6, weight: 2, range: 320, cooldown: 4, charges: 2, armTime: 0.8 },
+  Bomber: { name: 'Bomber', maxHealth: 70, speed: 38, radius: 18, damageOnReachBottom: 2, scoreValue: 55, color: '#ff6b3d', shape: 'square', armor: 0, isBasicEnemy: false, cost: 4, minWave: 7, weight: 3, interval: 3.5, telegraph: 1.4, bombRadius: 80, bombDamage: 1, onDeathEffects: { particles: 24, shake: 3 } },
+};
+const WEAPON_CONFIG = {
+  Handgun: { name: 'Handgun', key: '1', cooldown: 0.25, damage: 10, projectileSpeed: 800, projectileCount: 1, spread: 0.03, pierce: 1, projectile: 'Bullet', projectileRadius: 4, life: 2, color: '#ffe27a', sound: 'shoot', muzzle: 6, shake: 0 },
+  SniperRifle: { name: 'Sniper', key: '2', cooldown: 1.6, damage: 70, projectileSpeed: 1800, projectileCount: 1, spread: 0, pierce: 5, projectile: 'Bullet', projectileRadius: 5, life: 2, color: '#9be8ff', sound: 'snipe', muzzle: 24, shake: 4 },
+  LandmineLauncher: { name: 'Mines', key: '3', cooldown: 5, damage: 0, projectileSpeed: 700, projectileCount: 1, spread: 0.02, pierce: 1, projectile: 'LandmineShell', projectileRadius: 6, life: 3, color: '#b7ff6a', sound: 'launch', muzzle: 10, shake: 1,
+    maxRange: GAME_CONFIG.H / 2, mineCount: 3, mineScatter: 36, mineTrigger: 7, mineRadius: 85, mineDamage: 60 },
+  MissileLauncher: { name: 'Missile', key: '4', cooldown: 1, damage: 0, projectileSpeed: 160, projectileCount: 1, spread: 0, pierce: 1, projectile: 'MissileProj', projectileRadius: 7, life: 10, color: '#ff9040', sound: 'launch', muzzle: 16, shake: 3,
+    usesPerWave: 1, targetX: 400, targetY: 260, interceptable: true, radius: 560, damageBasic: 9999, damageOther: 90, blastShake: 16 },
+  Gatling: { name: 'Gatling', key: '4', cooldown: 1 / 70, damage: 8, projectileSpeed: 850, projectileCount: 1, spread: 0.07, pierce: 1, projectile: 'Bullet', projectileRadius: 3, life: 1.4, color: '#ffd27a', sound: 'shoot', muzzle: 2, shake: 0, magazine: 200, refillPerWave: 50 },
+  Incendiary: { name: 'Incendiary', short: 'Fire', key: '4', cooldown: 3, damage: 0, projectileSpeed: 600, projectileCount: 1, spread: 0.01, pierce: 1, projectile: 'IncendiaryShell', projectileRadius: 6, life: 3, color: '#ff8a30', sound: 'launch', muzzle: 10, shake: 1, fireRadius: 50, fireDuration: 5, fireTick: 1, fireDamage: 12 },
+};
+const ABILITY_CONFIG = { CarpetBombAirstrike: { name: 'Airstrike', cooldown: 20, usesPerWave: 1, delay: 1.5, rows: 6, cols: 5, rowGap: 0.35, colGap: 0.04, jitter: 14, radius: 60, damage: 45, sound: 'ability', shake: 7, color: '#ff4d4d' },
+  FighterStrafing: { name: 'Strafing', cooldown: 18, usesPerWave: 1, delay: 1.2, duration: 1.3, radius: 50, damage: 10, step: 22, sound: 'ability', shake: 3, color: '#ffd070' } };
+const WAVE_CONFIG = { baseBudget: 5, budgetPerWave: 3.5, growth: 1.06, spikeEvery: 5, spikeMult: 1.4, baseInterval: 1.2, minInterval: 0.3, intervalDecay: 0.96,
+  hpPerWave: 0.06, speedPerWave: 0.02, maxSpeedMult: 1.8, dmgEvery: 8, specialPerWave: 0.03, specialMax: 0.35, burstChance: 0.15, maxConcurrentBase: 12, maxConcurrentPerWave: 2, maxConcurrentCap: 60, lineEventWave: 3, lineMax: 8 };
+const EFFECT_CONFIG = { maxParticles: 1200, particleScale: 1, presets: {
+  muzzle: { min: 60, max: 260, life: 0.18, size: 2.5, arc: 0.8, drag: 0.88 }, hit: { min: 40, max: 180, life: 0.3, size: 2, arc: TAU, drag: 0.9 },
+  shield: { min: 80, max: 240, life: 0.25, size: 2, arc: Math.PI, drag: 0.9 }, death: { min: 60, max: 320, life: 0.6, size: 3, arc: TAU, drag: 0.92 },
+  explosion: { min: 80, max: 520, life: 0.9, size: 3.5, arc: TAU, drag: 0.93 }, trail: { min: 0, max: 25, life: 0.25, size: 2, arc: TAU, drag: 0.9 } } };
+const AUDIO_CONFIG = { master: 0.25, sounds: {
+  shoot: { type: 'square', f0: 520, f1: 140, dur: 0.09, vol: 0.5 }, snipe: { noise: 1, f0: 4000, f1: 100, dur: 0.4, vol: 1 }, launch: { type: 'sawtooth', f0: 200, f1: 80, dur: 0.3, vol: 0.5 },
+  hit: { type: 'triangle', f0: 300, f1: 120, dur: 0.06, vol: 0.4 }, shield: { type: 'square', f0: 900, f1: 700, dur: 0.05, vol: 0.3 }, explosion: { noise: 1, f0: 1800, f1: 60, dur: 0.7, vol: 1 },
+  death: { noise: 1, f0: 1200, f1: 200, dur: 0.2, vol: 0.5 }, bottom: { type: 'sawtooth', f0: 150, f1: 40, dur: 0.4, vol: 0.8 }, wave: { type: 'sine', f0: 330, f1: 660, dur: 0.4, vol: 0.6 },
+  ability: { type: 'sawtooth', f0: 100, f1: 400, dur: 0.8, vol: 0.6 }, gameover: { type: 'sawtooth', f0: 300, f1: 40, dur: 1.2, vol: 0.8 }, intercept: { type: 'square', f0: 1200, f1: 200, dur: 0.25, vol: 0.6 } } };
+
+/* ---------------- CORE SERVICES ---------------- */
+/** Tracks mouse/keyboard. Methods: isMouseDown(), isKeyPressed(k) (true only the frame it went down), isKeyDown(k), getMouseWorldPosition(), endFrame(). */
+class InputManager {
+  constructor(canvas) {
+    this.mx = GAME_CONFIG.W / 2; this.my = 0; this.down = false; this.keys = new Set(); this.pressed = new Set();
+    addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (!this.keys.has(k)) this.pressed.add(k); this.keys.add(k); if ([' ', 'escape'].includes(k)) e.preventDefault(); });
+    addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
+    canvas.addEventListener('mousemove', e => { const r = canvas.getBoundingClientRect(); this.mx = (e.clientX - r.left) * canvas.width / r.width; this.my = (e.clientY - r.top) * canvas.height / r.height; });
+    canvas.addEventListener('mousedown', e => { if (e.button === 0) this.down = true; e.preventDefault(); });
+    addEventListener('mouseup', e => { if (e.button === 0) this.down = false; });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    addEventListener('blur', () => { this.down = false; this.keys.clear(); });
+  }
+  /** @returns {boolean} left button held. */ isMouseDown() { return this.down; }
+  /** @param {string} k lowercase key. @returns {boolean} pressed this frame. */ isKeyPressed(k) { return this.pressed.has(k); }
+  /** @param {string} k @returns {boolean} held. */ isKeyDown(k) { return this.keys.has(k); }
+  /** @returns {{x:number,y:number}} cursor in world (canvas) coordinates. */ getMouseWorldPosition() { return { x: this.mx, y: this.my }; }
+  /** Clears per-frame pressed keys. Call once at end of frame. */ endFrame() { this.pressed.clear(); }
+}
+/** Camera with smooth follow and screen shake. addShake(intensity px, duration s); apply(ctx) offsets rendering. */
+class Camera {
+  constructor() { this.x = 0; this.y = 0; this.tx = 0; this.ty = 0; this.follow = 8; this.si = 0; this.sd = 0; this.sm = 1; this.ox = 0; this.oy = 0; }
+  addShake(i, d) { const cur = this.sd > 0 ? this.si * this.sd / this.sm : 0; if (i > 0 && i >= cur) { this.si = i; this.sd = d; this.sm = d; } }
+  update(dt) {
+    const k = Math.min(1, this.follow * dt); this.x += (this.tx - this.x) * k; this.y += (this.ty - this.y) * k;
+    if (this.sd > 0) { this.sd -= dt; const m = Math.max(0, this.sd / this.sm) * this.si; this.ox = rnd(-m, m); this.oy = rnd(-m, m); } else this.ox = this.oy = 0;
+  }
+  apply(ctx) { ctx.translate(this.ox - this.x, this.oy - this.y); }
+}
+/** Procedural sound via WebAudio. init() must run after a user gesture. play(name) uses AUDIO_CONFIG.sounds; toggleMute(). */
+class AudioManager {
+  constructor() { this.ctx = null; this.muted = false; this.buf = null; }
+  init() {
+    if (this.ctx) return;
+    try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); const n = this.ctx.sampleRate; this.buf = this.ctx.createBuffer(1, n, n); const d = this.buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } catch (e) { this.ctx = null; }
+  }
+  toggleMute() { this.muted = !this.muted; }
+  play(name) {
+    const s = AUDIO_CONFIG.sounds[name]; if (!s || !this.ctx || this.muted) return;
+    const now = this.ctx.currentTime, lt = this.lt || (this.lt = {}); if (now - (lt[name] || -1) < 0.045) return; lt[name] = now;
+    const c = this.ctx, t = c.currentTime, g = c.createGain();
+    g.gain.setValueAtTime(s.vol * AUDIO_CONFIG.master, t); g.gain.exponentialRampToValueAtTime(0.001, t + s.dur); g.connect(c.destination);
+    if (s.noise) { const n = c.createBufferSource(); n.buffer = this.buf; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(s.f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, s.f1), t + s.dur); n.connect(f); f.connect(g); n.start(t); n.stop(t + s.dur); }
+    else { const o = c.createOscillator(); o.type = s.type; o.frequency.setValueAtTime(s.f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, s.f1), t + s.dur); o.connect(g); o.start(t); o.stop(t + s.dur); }
+  }
+}
+/** Pooled particles + expanding rings. emit(x,y,count,presetName,color,angle?) ; ring(x,y,radius,color,life). */
+class EffectManager {
+  constructor() { this.max = EFFECT_CONFIG.maxParticles; this.p = Array.from({ length: this.max }, () => ({ a: false, x: 0, y: 0, vx: 0, vy: 0, l: 0, ml: 1, s: 1, c: '#fff', d: 0.9 })); this.rings = []; this.cur = 0; }
+  reset() { for (const q of this.p) q.a = false; this.rings.length = 0; }
+  emit(x, y, n, preset, color = '#fff', angle) {
+    const P = EFFECT_CONFIG.presets[preset]; n = Math.ceil(n * EFFECT_CONFIG.particleScale);
+    for (let i = 0; i < n; i++) {
+      let q = null;
+      for (let k = 0; k < this.max; k++) { const j = (this.cur + k) % this.max; if (!this.p[j].a) { q = this.p[j]; this.cur = j + 1; break; } }
+      if (!q) return;
+      const a = angle === undefined ? rnd(0, TAU) : angle + rnd(-P.arc / 2, P.arc / 2), sp = rnd(P.min, P.max);
+      q.a = true; q.x = x; q.y = y; q.vx = Math.cos(a) * sp; q.vy = Math.sin(a) * sp; q.ml = q.l = rnd(P.life * 0.6, P.life); q.s = P.size; q.c = color; q.d = P.drag;
+    }
+  }
+  ring(x, y, r, color, life = 0.45) { this.rings.push({ x, y, r, c: color, l: life, ml: life }); }
+  update(dt) {
+    for (const q of this.p) if (q.a) { q.x += q.vx * dt; q.y += q.vy * dt; const d = Math.pow(q.d, dt * 60); q.vx *= d; q.vy *= d; if ((q.l -= dt) <= 0) q.a = false; }
+    for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i].l -= dt) <= 0) this.rings.splice(i, 1);
+  }
+  render(ctx) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const q of this.p) if (q.a) { const a = q.l / q.ml; ctx.globalAlpha = a; ctx.fillStyle = q.c; const s = q.s * (0.4 + a); ctx.fillRect(q.x - s / 2, q.y - s / 2, s, s); }
+    for (const r of this.rings) { const k = 1 - r.l / r.ml, rad = r.r * (1 - (1 - k) ** 2); ctx.globalAlpha = (1 - k) * 0.7; ctx.strokeStyle = r.c; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, TAU); ctx.stroke(); ctx.globalAlpha = (1 - k) * 0.12; ctx.fillStyle = r.c; ctx.fill(); }
+    ctx.restore();
+  }
+}
+/** Entity list with deferred adds (safe during iteration) and in-place sweep of inactive entities. */
+class EntityManager {
+  constructor() { this.items = []; this.pending = []; }
+  add(e) { this.pending.push(e); return e; }
+  flush() { if (this.pending.length) { for (const e of this.pending) this.items.push(e); this.pending.length = 0; } }
+  update(dt) { this.flush(); for (let i = 0; i < this.items.length; i++) { const e = this.items[i]; if (e.active) e.update(dt); } }
+  sweep() { let j = 0; const a = this.items; for (let i = 0; i < a.length; i++) if (a[i].active) a[j++] = a[i]; a.length = j; }
+  render(ctx) { for (const e of this.items) if (e.active) e.render(ctx); }
+  clear() { this.items.length = 0; this.pending.length = 0; }
+}
+
+/* ---------------- ENTITIES ---------------- */
+/** Traces a shape path centered on origin. */
+function shapePath(ctx, shape, r, rot = 0) {
+  ctx.beginPath(); if (shape === 'circle') { ctx.arc(0, 0, r, 0, TAU); return; }
+  const n = { triangle: 3, diamond: 4, square: 4, hexagon: 6 }[shape] || 4, off = shape === 'square' ? Math.PI / 4 : shape === 'triangle' ? Math.PI / 2 : 0;
+  for (let i = 0; i < n; i++) { const a = rot + off + i * TAU / n, x = Math.cos(a) * r, y = Math.sin(a) * r; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.closePath();
+}
+/** Base game object: position, velocity, radius, active flag; update/render hooks. */
+class Entity {
+  constructor(game, x, y, r) { this.game = game; this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.radius = r; this.active = true; }
+  update(dt) { this.x += this.vx * dt; this.y += this.vy * dt; }
+  render(ctx) {}
+}
+/** Base enemy. Subclass: set `static configKey`, override behave(dt) / draw(ctx) / onDeath(). Stats come from ENEMY_CONFIG (+ wave multipliers, + per-spawn overrides `o`). */
+class Enemy extends Entity {
+  constructor(game, x, y, o = {}) {
+    const c = { ...ENEMY_CONFIG[new.target.configKey], ...o }; super(game, x, y, c.radius);
+    const m = o.noMult ? { hm: 1, sm: 1, dm: 1 } : game.waves.mult;
+    this.cfg = c; this.name = c.name; this.maxHealth = c.maxHealth * m.hm; this.health = this.maxHealth; this.speed = c.speed * m.sm;
+    this.damageOnReachBottom = Math.ceil(c.damageOnReachBottom * m.dm); this.scoreValue = c.scoreValue; this.color = c.color; this.shape = c.shape;
+    this.armor = c.armor || 0; this.canBlockProjectiles = !!c.canBlockProjectiles; this.isBasicEnemy = !!c.isBasicEnemy;
+    this.onDeathEffects = c.onDeathEffects || { particles: 14, shake: 1 }; this.age = 0; this.flash = 0; this.vy = this.speed;
+  }
+  update(dt) { this.age += dt; this.flash = Math.max(0, this.flash - dt * 6); this.behave(dt); super.update(dt); this.x = clamp(this.x, this.radius, GAME_CONFIG.W - this.radius); }
+  behave(dt) {}
+  remainingCount() { return 1; }
+  overlaps(x, y, r) { return dist2(this.x, this.y, x, y) <= (this.radius + r) ** 2; }
+  /** Single damage entry point. aoe=true hits every sub-unit. @returns {boolean} whether anything was hit. */
+  hurtCircle(x, y, r, dmg, aoe) { if (!this.active || !this.overlaps(x, y, r)) return false; this.takeDamage(dmg, x, y); return true; }
+  takeDamage(d, x = this.x, y = this.y) {
+    if (!this.active) return; const g = this.game, s = this.canBlockProjectiles;
+    this.health -= Math.max(1, d - this.armor); this.flash = 1;
+    g.fx.emit(x, y, s ? 5 : 4, s ? 'shield' : 'hit', s ? '#8fffe0' : this.color, -Math.PI / 2); g.audio.play(s ? 'shield' : 'hit');
+    if (this.health <= 0) this.die();
+  }
+  die() {
+    if (!this.active) return; this.active = false; const g = this.game, d = this.onDeathEffects;
+    g.score += this.scoreValue; g.kills++; g.fx.emit(this.x, this.y, d.particles, 'death', this.color); g.fx.ring(this.x, this.y, this.radius * 2.2, this.color, 0.35);
+    g.camera.addShake(d.shake, 0.15); g.audio.play('death'); this.onDeath();
+  }
+  onDeath() {}
+  checkDefenseLine(lineY) { if (this.y > lineY) { this.active = false; this.game.damagePlayer(this.damageOnReachBottom); } }
+  render(ctx) {
+    const s = Math.min(1, this.age / GAME_CONFIG.spawnFade); ctx.save(); ctx.translate(this.x, this.y); ctx.scale(s, s); ctx.globalAlpha = s; this.draw(ctx);
+    if (this.health < this.maxHealth) { const w = this.cfg.halfW || this.radius, y = -this.radius - 9; ctx.fillStyle = '#0008'; ctx.fillRect(-w, y, w * 2, 3); ctx.fillStyle = '#7dff9b'; ctx.fillRect(-w, y, w * 2 * Math.max(0, this.health / this.maxHealth), 3); }
+    ctx.restore();
+  }
+  draw(ctx) {
+    shapePath(ctx, this.shape, this.radius); ctx.fillStyle = this.flash > 0.4 ? '#fff' : this.color; ctx.shadowColor = this.color; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+}
+/** Baseline: straight down. */
+class Walker extends Enemy { static configKey = 'Walker'; }
+/** Periodically dashes left/right (dashSpeed, dashTime, dashCooldown in config). */
+class Dasher extends Enemy {
+  static configKey = 'Dasher';
+  constructor(g, x, y, o) { super(g, x, y, o); this.cd = rnd(0.5, this.cfg.dashCooldown); this.dashT = 0; this.dir = 1; }
+  behave(dt) {
+    const c = this.cfg;
+    if (this.dashT > 0) { this.dashT -= dt; this.vx = this.dir * c.dashSpeed; this.vy = this.speed * 0.5; if (this.dashT <= 0) { this.vx = 0; this.vy = this.speed; } }
+    else if ((this.cd -= dt) <= 0) { this.dir = Math.random() < 0.5 ? -1 : 1; if (this.x < 80) this.dir = 1; if (this.x > GAME_CONFIG.W - 80) this.dir = -1; this.dashT = c.dashTime; this.cd = c.dashCooldown; }
+  }
+}
+/** Wide, slow, armored; blocks projectiles (rect collision). Pulsing shield edge. */
+class Shielder extends Enemy {
+  static configKey = 'Shielder';
+  overlaps(x, y, r) { return Math.abs(x - this.x) < this.cfg.halfW + r && Math.abs(y - this.y) < this.cfg.halfH + r; }
+  draw(ctx) {
+    const w = this.cfg.halfW, h = this.cfg.halfH, p = 0.5 + 0.5 * Math.sin(this.age * 4);
+    ctx.fillStyle = this.flash > 0.4 ? '#fff' : '#12705f'; ctx.fillRect(-w, -h, w * 2, h * 2); ctx.strokeStyle = this.color; ctx.lineWidth = 2; ctx.strokeRect(-w, -h, w * 2, h * 2);
+    for (let i = -w + 26; i < w; i += 26) { ctx.beginPath(); ctx.moveTo(i, -h); ctx.lineTo(i, h); ctx.stroke(); }
+    ctx.shadowColor = '#8fffe0'; ctx.shadowBlur = 8 + 10 * p; ctx.strokeStyle = 'rgba(143,255,224,' + (0.5 + 0.5 * p) + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-w, h + 3); ctx.lineTo(w, h + 3); ctx.stroke(); ctx.shadowBlur = 0;
+  }
+}
+/** Nullifies interceptable projectiles (missiles) in range; limited charges + cooldown. */
+class Interceptor extends Enemy {
+  static configKey = 'Interceptor';
+  constructor(g, x, y, o) { super(g, x, y, o); this.charges = this.cfg.charges; this.cdT = 0; this.act = 0; }
+  behave(dt) {
+    this.act = Math.max(0, this.act - dt * 2); this.cdT -= dt; const c = this.cfg;
+    if (this.cdT > 0 || this.charges <= 0 || this.age < c.armTime) return;
+    const p = CollisionSystem.findInterceptable(this.game, this.x, this.y, c.range);
+    if (p) { p.neutralize(); this.charges--; this.cdT = c.cooldown; this.act = 1; this.game.fx.ring(this.x, this.y, c.range * 0.6, this.color, 0.4); this.game.audio.play('intercept'); }
+  }
+  draw(ctx) {
+    const c = this.cfg; ctx.strokeStyle = 'rgba(210,75,255,' + (0.1 + this.act * 0.7) + ')'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, c.range * (this.act > 0 ? 1 - this.act * 0.3 : 1), 0, TAU); ctx.stroke();
+    ctx.globalAlpha *= this.charges > 0 ? 1 : 0.5; super.draw(ctx); ctx.fillStyle = '#ff9cff';
+    for (let i = 0; i < 3; i++) { const a = this.age * 2.5 + i * TAU / 3; ctx.fillRect(Math.cos(a) * (this.radius + 9) - 3, Math.sin(a) * (this.radius + 9) - 3, 6, 6); }
+  }
+}
+/** One logical entity managing N small units (grid/circle/v formation, cohesion pulls units to slots). Units die/reach bottom individually. */
+class SwarmerGroup extends Enemy {
+  static configKey = 'Swarmer';
+  constructor(g, x, y, o = {}) {
+    super(g, x, y, o); const c = this.cfg, hp = c.unitHealth * (o.noMult ? 1 : g.waves.mult.hm); this.units = [];
+    for (let i = 0; i < c.unitCount; i++) this.units.push({ ox: rnd(-c.wander, c.wander), oy: rnd(-c.wander * 0.7, c.wander * 0.7), x: x + rnd(-c.spread, c.spread), y: y + rnd(-c.spread, c.spread), hp, t: rnd(0, 0.9), ph: rnd(0, TAU), fr: rnd(4, 9), sp: rnd(0.6, 1.5) });
+  }
+  slot(i, c) {
+    const n = c.unitCount;
+    if (c.formation === 'circle') { const a = i * TAU / n; return { x: Math.cos(a) * c.spacing * 1.6, y: Math.sin(a) * c.spacing * 1.6 }; }
+    if (c.formation === 'v') { const k = (i >> 1) + 1, s = i % 2 ? 1 : -1; return { x: s * k * c.spacing * 0.7, y: -k * c.spacing * 0.6 }; }
+    return { x: ((i % 5) - 2) * c.spacing, y: ((i / 5 | 0) - 0.5) * c.spacing };
+  }
+  update(dt) {
+    this.age += dt; this.y += this.speed * dt * (1 / 1); this.x = clamp(this.x + Math.sin(this.age * 1.5) * 20 * dt, 60, GAME_CONFIG.W - 60);
+    const c = this.cfg, k = Math.min(1, c.cohesion * dt);
+    for (const u of this.units) { /* bee-like: each unit re-picks a loose slot, flies at its own pace and jitters */
+      if ((u.t -= dt) <= 0) { u.t = rnd(0.25, 0.9); u.ox = rnd(-c.wander, c.wander); u.oy = rnd(-c.wander * 0.7, c.wander * 0.7); }
+      const kk = k * u.sp; u.x += (this.x + u.ox - u.x) * kk + Math.cos(this.age * u.fr + u.ph) * 30 * dt; u.y += (this.y + u.oy - u.y) * kk + Math.sin(this.age * u.fr * 1.3 + u.ph) * 30 * dt;
+    }
+    if (!this.units.length) this.active = false;
+  }
+  remainingCount() { return this.units.length; }
+  overlaps(x, y, r) { const R = this.cfg.unitRadius + r; return this.units.some(u => dist2(u.x, u.y, x, y) <= R * R); }
+  hurtCircle(x, y, r, d, aoe) {
+    if (!this.active) return false; let hit = false; const R = this.cfg.unitRadius + r, g = this.game;
+    for (const u of this.units) {
+      if (dist2(u.x, u.y, x, y) > R * R) continue; hit = true; u.hp -= Math.max(1, d - this.armor); g.fx.emit(u.x, u.y, 3, 'hit', this.color);
+      if (u.hp <= 0) { u.dead = true; g.score += this.scoreValue; g.kills++; g.fx.emit(u.x, u.y, 8, 'death', this.color); }
+      if (!aoe) break;
+    }
+    if (hit) { g.audio.play('hit'); this.prune(); } return hit;
+  }
+  prune() { this.units = this.units.filter(u => !u.dead); if (!this.units.length) this.active = false; }
+  checkDefenseLine(l) { for (const u of this.units) if (u.y > l) { u.dead = true; this.game.damagePlayer(this.damageOnReachBottom); } this.prune(); }
+  render(ctx) {
+    const s = Math.min(1, this.age / GAME_CONFIG.spawnFade); ctx.save(); ctx.globalAlpha = s; ctx.fillStyle = this.color;
+    for (const u of this.units) { ctx.beginPath(); ctx.arc(u.x, u.y, this.cfg.unitRadius * s, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  }
+}
+/** On death spawns 2-4 smaller, faster Walkers (config: splitMin/Max, childHealth/Speed/Radius). */
+class Splitter extends Enemy {
+  static configKey = 'Splitter';
+  onDeath() {
+    const c = this.cfg, n = Math.floor(rnd(c.splitMin, c.splitMax + 1));
+    for (let i = 0; i < n; i++) this.game.enemies.add(new Walker(this.game, this.x + rnd(-14, 14), this.y + rnd(-8, 8), { noMult: true, maxHealth: this.maxHealth * c.childHealth, speed: this.speed * c.childSpeed, radius: c.radius * c.childRadius, color: c.color, scoreValue: 5, name: 'Splitling' }));
+  }
+  draw(ctx) { super.draw(ctx); ctx.save(); ctx.rotate(this.age * 2); shapePath(ctx, 'square', this.radius * 0.5); ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore(); }
+}
+/** Periodically telegraphs then detonates a bomb on the defense line (hurts the player). Killing it first cancels the bomb. */
+class Bomber extends Enemy {
+  static configKey = 'Bomber';
+  constructor(g, x, y, o) { super(g, x, y, o); this.bt = this.cfg.interval * 0.6; this.tele = 0; this.tx = 0; this.ty = 0; }
+  behave(dt) {
+    const c = this.cfg;
+    if (this.tele > 0) { if ((this.tele -= dt) <= 0) this.game.explode({ x: this.tx, y: this.ty, radius: c.bombRadius, damage: 0, hurtsPlayer: c.bombDamage, color: this.color, shake: 6 }); }
+    else if ((this.bt -= dt) <= 0) { this.bt = c.interval; this.tele = c.telegraph; this.tx = this.game.turret.x; this.ty = this.game.turret.y; /* bomb targets the turret: dodge it */ }
+  }
+  draw(ctx) { ctx.save(); ctx.rotate(this.age); super.draw(ctx); ctx.restore(); ctx.fillStyle = this.tele > 0 ? '#fff' : '#ff3d3d'; ctx.beginPath(); ctx.arc(0, 0, this.radius * (0.35 + 0.1 * Math.sin(this.age * 8)), 0, TAU); ctx.fill(); }
+  render(ctx) {
+    super.render(ctx); if (this.tele <= 0) return; const c = this.cfg, k = 1 - this.tele / c.telegraph;
+    ctx.save(); ctx.strokeStyle = '#ff5030'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(this.tx, this.ty, c.bombRadius, 0, TAU); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,80,48,' + (0.1 + k * 0.35) + ')'; ctx.beginPath(); ctx.arc(this.tx, this.ty, c.bombRadius * k, 0, TAU); ctx.fill(); ctx.restore();
+  }
+}
+
+/** Base projectile. Config keys read: projectileSpeed, projectileRadius, damage, pierce, life, color. Flags: collides, interceptable. */
+class Projectile extends Entity {
+  constructor(game, x, y, dir, cfg) {
+    super(game, x, y, cfg.projectileRadius || 4); this.cfg = cfg; this.vx = dir.x * cfg.projectileSpeed; this.vy = dir.y * cfg.projectileSpeed; this.heading = Math.atan2(dir.y, dir.x);
+    this.damage = cfg.damage || 0; this.pierce = cfg.pierce || 1; this.life = cfg.life || 3; this.color = cfg.color; this.collides = true; this.interceptable = false; this.hit = [];
+  }
+  update(dt) {
+    super.update(dt); this.game.fx.emit(this.x, this.y, 1, 'trail', this.color);
+    if ((this.life -= dt) <= 0 || this.x < -30 || this.x > GAME_CONFIG.W + 30 || this.y < -30 || this.y > GAME_CONFIG.H + 30) this.expire();
+  }
+  /** Called when life ends / pierce used up / reaches target. Override to detonate. */ expire() { this.active = false; }
+  /** Called after damaging enemy e. */ onHit(e) {}
+  /** Destroyed by an interceptor (no detonation). */
+  neutralize() { if (!this.active) return; this.active = false; const g = this.game; g.fx.emit(this.x, this.y, 30, 'hit', '#d24bff'); g.fx.ring(this.x, this.y, 60, '#d24bff', 0.4); g.camera.addShake(3, 0.2); }
+  render(ctx) { ctx.save(); ctx.strokeStyle = this.color; ctx.lineWidth = this.radius * 0.8; ctx.lineCap = 'round'; ctx.shadowColor = this.color; ctx.shadowBlur = 10; ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(this.x - this.vx * 0.02, this.y - this.vy * 0.02); ctx.stroke(); ctx.restore(); }
+}
+/** Handgun/Sniper bullet; pierce count from config decides how many enemies it passes. */
+class Bullet extends Projectile {}
+/** Flies `range` px (or until it hits/expires) then scatters mineCount landmines. */
+class LandmineShell extends Projectile {
+  constructor(g, x, y, d, c) { super(g, x, y, d, c); this.travel = 0; this.collides = false; const m = g.input.getMouseWorldPosition(); this.range = Math.min(c.maxRange, Math.hypot(m.x - x, m.y - y)); /* deploys at the cursor, capped at maxRange */ }
+  update(dt) { super.update(dt); this.travel += this.cfg.projectileSpeed * dt; if (this.active && this.travel >= this.range) this.expire(); }
+  expire() {
+    if (!this.active) return; this.active = false; const c = this.cfg;
+    for (let i = 0; i < c.mineCount; i++) { const a = rnd(0, TAU), r = rnd(0, c.mineScatter); this.game.projectiles.add(new Landmine(this.game, clamp(this.x + Math.cos(a) * r, 10, GAME_CONFIG.W - 10), clamp(this.y + Math.sin(a) * r, 10, GAME_CONFIG.defenseY - 10), { x: 0, y: 0 }, c)); }
+    this.game.fx.emit(this.x, this.y, 12, 'hit', this.color);
+  }
+}
+/** Mine: drifts outward, explodes on fuse end or when an enemy enters mineTrigger. */
+class Landmine extends Projectile {
+  constructor(g, x, y, d, c) { super(g, x, y, d, { ...c, projectileSpeed: 0, projectileRadius: 7, life: Infinity, pierce: 1 }); this.mc = c; this.collides = false; }
+  update(dt) {
+    /* static: stays until wave end */
+    /* no fuse: detonates only when an enemy touches it */
+    for (const e of this.game.enemies.items) if (e.active && e.overlaps(this.x, this.y, this.mc.mineTrigger)) return this.expire();
+  }
+  expire() { if (!this.active) return; this.active = false; this.game.explode({ x: this.x, y: this.y, radius: this.mc.mineRadius, damage: this.mc.mineDamage, color: '#b7ff6a', shake: 4 }); }
+  render(ctx) { const b = Math.sin(this.game.time * 6) > 0; ctx.fillStyle = '#2a3a1a'; ctx.beginPath(); ctx.arc(this.x, this.y, 7, 0, TAU); ctx.fill(); ctx.fillStyle = b ? '#ff4040' : '#b7ff6a'; ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, TAU); ctx.fill(); }
+}
+/** Slow missile to (targetX,targetY); interceptable; huge blast kills basic enemies, damages others. */
+class MissileProj extends Projectile {
+  constructor(g, x, y, d, c) { super(g, x, y, d, c); this.collides = false; this.interceptable = !!c.interceptable; this.speed = c.projectileSpeed; }
+  update(dt) {
+    super.update(dt); if (!this.active) return; this.game.fx.emit(this.x, this.y, 2, 'trail', '#ffb060');
+    if (dist2(this.x, this.y, this.cfg.targetX, this.cfg.targetY) < (this.speed * dt * 1.5) ** 2) this.expire();
+  }
+  expire() {
+    if (!this.active) return; this.active = false; const c = this.cfg;
+    this.game.explode({ x: this.x, y: this.y, radius: c.radius, damage: c.damageOther, basicDamage: c.damageBasic, color: '#ff9040', shake: c.blastShake, big: true });
+  }
+  render(ctx) {
+    const c = this.cfg, p = 0.5 + 0.5 * Math.sin(this.game.time * 10);
+    ctx.save(); ctx.strokeStyle = 'rgba(255,144,64,' + (0.3 + 0.4 * p) + ')'; ctx.setLineDash([6, 8]); ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(c.targetX, c.targetY); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(c.targetX, c.targetY, 20 + 6 * p, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(c.targetX - 28, c.targetY); ctx.lineTo(c.targetX + 28, c.targetY); ctx.moveTo(c.targetX, c.targetY - 28); ctx.lineTo(c.targetX, c.targetY + 28); ctx.stroke();
+    ctx.translate(this.x, this.y); ctx.rotate(this.heading); ctx.shadowColor = '#ff9040'; ctx.shadowBlur = 14; ctx.fillStyle = '#ffd7b0'; ctx.fillRect(-10, -4, 20, 8); ctx.fillStyle = '#ff5030'; ctx.beginPath(); ctx.moveTo(10, -4); ctx.lineTo(18, 0); ctx.lineTo(10, 4); ctx.fill(); ctx.restore();
+  }
+}
+
+/** Flies to the cursor (or bursts on the first enemy hit), then ignites a FireZone. */
+class IncendiaryShell extends Projectile {
+  constructor(g, x, y, d, c) { super(g, x, y, d, c); const m = g.input.getMouseWorldPosition(); this.range = Math.hypot(m.x - x, m.y - y); this.travel = 0; }
+  update(dt) { super.update(dt); this.travel += this.cfg.projectileSpeed * dt; if (this.active && this.travel >= this.range) this.expire(); }
+  expire() { if (!this.active) return; this.active = false; const c = this.cfg; this.game.explode({ x: this.x, y: this.y, radius: c.fireRadius, damage: 0, color: '#ff7a20', shake: 2 }); this.game.projectiles.add(new FireZone(this.game, this.x, this.y, c)); }
+}
+/** Burning circle: lasts fireDuration s, damages every enemy it touches each fireTick s (first tick on ignition). */
+class FireZone extends Projectile {
+  constructor(g, x, y, c) { super(g, x, y, { x: 0, y: 0 }, { ...c, projectileSpeed: 0, projectileRadius: c.fireRadius, life: c.fireDuration, pierce: 1 }); this.collides = false; this.tick = 0; this.fc = c; }
+  update(dt) {
+    if ((this.life -= dt) <= 0) { this.active = false; return; } const c = this.fc;
+    this.game.fx.emit(this.x + rnd(-this.radius, this.radius) * 0.8, this.y + rnd(-this.radius, this.radius) * 0.8, 1, 'trail', '#ff8a30');
+    if ((this.tick -= dt) <= 0) { this.tick += c.fireTick; CollisionSystem.explosionVsEnemies(this.game, this.x, this.y, this.radius, c.fireDamage); this.game.fx.ring(this.x, this.y, this.radius * 0.9, '#ff7a20', 0.3); }
+  }
+  render(ctx) {
+    const a = Math.min(1, this.life), f = 0.5 + 0.5 * Math.sin(this.game.time * 14 + this.x), r = this.radius; ctx.save();
+    const g = ctx.createRadialGradient(this.x, this.y, r * 0.1, this.x, this.y, r); g.addColorStop(0, 'rgba(255,200,80,' + 0.5 * a + ')'); g.addColorStop(0.7, 'rgba(255,100,20,' + (0.25 + 0.1 * f) * a + ')'); g.addColorStop(1, 'rgba(255,60,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(this.x, this.y, r, 0, TAU); ctx.fill(); ctx.strokeStyle = 'rgba(255,140,40,' + (0.5 + 0.3 * f) * a + ')'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.restore();
+  }
+}
+
+/* ---------------- WEAPONS & ABILITIES ---------------- */
+/** Aimless turret-independent weapon: own cooldown/ammo. fire(origin,dir,game) -> bool. Override aim() for custom targeting. */
+class Weapon {
+  constructor(game, cfg) { this.game = game; this.cfg = cfg; this.name = cfg.name; this.key = cfg.key; this.t = 0; this.ammo = cfg.usesPerWave ?? cfg.magazine ?? Infinity; }
+  canFire() { return this.t <= 0 && this.ammo > 0; }
+  update(dt) { this.t = Math.max(-0.02, this.t - dt); } /* small negative bank keeps high fire rates accurate */
+  resetForNewWave() { this.t = 0; if (this.cfg.refillPerWave) this.ammo = Math.min(this.cfg.magazine, this.ammo + this.cfg.refillPerWave); else this.ammo = this.cfg.usesPerWave ?? Infinity; }
+  aim(origin, angle) { return angle; }
+  fire(origin, dir, game) {
+    if (!this.canFire()) return false; const c = this.cfg, n = c.projectileCount || 1; this.t += c.cooldown; if (this.ammo !== Infinity) this.ammo--;
+    const base = Math.atan2(dir.y, dir.x), a0 = this.aim(origin, base);
+    for (let i = 0; i < n; i++) { const a = a0 + (n > 1 ? (i / (n - 1) - 0.5) * c.spread * 2 : rnd(-c.spread, c.spread)); game.projectiles.add(new PROJECTILES[c.projectile](game, origin.x, origin.y, { x: Math.cos(a), y: Math.sin(a) }, c)); }
+    game.fx.emit(origin.x, origin.y, c.muzzle || 6, 'muzzle', c.color, base); game.turret.recoil(); game.camera.addShake(c.shake || 0, 0.12); game.audio.play(c.sound); return true;
+  }
+}
+class Handgun extends Weapon {}
+class SniperRifle extends Weapon {}
+/** 200-round magazine, 70 shots/s, +50 rounds per wave, no mid-wave regen. */
+class Gatling extends Weapon {}
+/** Fire shell: ignites a 5 s burning circle at the cursor. */
+class Incendiary extends Weapon {}
+class LandmineLauncher extends Weapon {}
+class MissileLauncher extends Weapon { aim(o) { return Math.atan2(this.cfg.targetY - o.y, this.cfg.targetX - o.x); } }
+/** Equipped weapon slots; setSlot(i,'Name') swaps at any time (even mid-wave). */
+class WeaponLoadout {
+  constructor(game, names) { this.game = game; this.slots = []; this.pool = {}; this.index = 0; names.forEach((n, i) => this.setSlot(i, n)); }
+  setSlot(i, name) { const w = this.pool[name] || (this.pool[name] = new WEAPONS[name](this.game, WEAPON_CONFIG[name])); w.id = name; w.key = String(i + 1); this.slots[i] = w; }
+  names() { return this.slots.map(w => w.id); }
+  select(i) { if (this.slots[i]) this.index = i; }
+  get current() { return this.slots[this.index]; }
+  update(dt) { for (const w of Object.values(this.pool)) w.update(dt); }
+  resetForNewWave() { for (const w of Object.values(this.pool)) w.resetForNewWave(); }
+}
+/** Base ability: cooldown + uses per wave. Override onActivate/update/render. */
+class Ability {
+  constructor(game, cfg) { this.game = game; this.cfg = cfg; this.name = cfg.name; this.cd = 0; this.uses = cfg.usesPerWave; }
+  canActivate() { return this.cd <= 0 && this.uses > 0 && this.game.state === 'playing'; }
+  activate(game) { if (!this.canActivate()) return false; this.uses--; this.cd = this.cfg.cooldown; game.audio.play(this.cfg.sound); this.onActivate(game); return true; }
+  update(dt) { this.cd = Math.max(0, this.cd - dt); }
+  resetForNewWave() { this.cd = 0; this.uses = this.cfg.usesPerWave; }
+  onActivate(game) {}
+  render(ctx) {}
+}
+/** After a telegraphed delay, a staggered grid of bombs sweeps the map top to bottom. */
+class CarpetBombAirstrike extends Ability {
+  constructor(g, c) { super(g, c); this.plan = []; this.timer = 0; }
+  resetForNewWave() { super.resetForNewWave(); this.plan = []; }
+  onActivate() {
+    const c = this.cfg, W = GAME_CONFIG.W; this.plan = []; this.timer = 0;
+    for (let r = 0; r < c.rows; r++) for (let k = 0; k < c.cols; k++) this.plan.push({ x: clamp(((k + 0.5 + (r % 2 ? 0.5 : 0)) % c.cols) * W / c.cols + rnd(-c.jitter, c.jitter), 20, W - 20), y: 50 + r * (GAME_CONFIG.defenseY - 100) / (c.rows - 1) + rnd(-c.jitter, c.jitter), t: c.delay + r * c.rowGap + k * c.colGap });
+  }
+  update(dt) {
+    super.update(dt); if (!this.plan.length) return; this.timer += dt; const c = this.cfg;
+    for (const b of this.plan) if (!b.done && b.t <= this.timer) { b.done = true; this.game.explode({ x: b.x, y: b.y, radius: c.radius, damage: c.damage, color: c.color, shake: c.shake }); }
+    if (this.plan.every(b => b.done)) this.plan = [];
+  }
+  render(ctx) {
+    if (!this.plan.length) return; const p = 0.5 + 0.5 * Math.sin(this.game.time * 14); ctx.save(); ctx.strokeStyle = 'rgba(255,77,77,' + (0.25 + 0.5 * p) + ')'; ctx.lineWidth = 2;
+    for (const b of this.plan) if (!b.done) { ctx.beginPath(); ctx.arc(b.x, b.y, this.cfg.radius * 0.8, 0, TAU); ctx.moveTo(b.x - 8, b.y); ctx.lineTo(b.x + 8, b.y); ctx.moveTo(b.x, b.y - 8); ctx.lineTo(b.x, b.y + 8); ctx.stroke(); }
+    if (this.timer < this.cfg.delay) { ctx.fillStyle = 'rgba(255,77,77,' + (0.5 + 0.5 * p) + ')'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('AIRSTRIKE INBOUND', GAME_CONFIG.W / 2, 90); }
+    ctx.restore();
+  }
+}
+
+/** Two fighters strafe from the bottom corners to the opposite top corners (X pattern), damaging everything along each line. */
+class FighterStrafing extends Ability {
+  constructor(g, c) { super(g, c); this.run = null; }
+  resetForNewWave() { super.resetForNewWave(); this.run = null; }
+  lines() { const W = GAME_CONFIG.W, H = GAME_CONFIG.H; return [[0, H, W, 0], [W, H, 0, 0]]; }
+  onActivate() { this.run = { t: 0, s: 0 }; }
+  update(dt) {
+    super.update(dt); const r = this.run; if (!r) return; const c = this.cfg; r.t += dt; if (r.t < c.delay) return;
+    const s1 = Math.min(1, (r.t - c.delay) / c.duration), s0 = r.s; r.s = s1;
+    for (const [x0, y0, x1, y1] of this.lines()) {
+      const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(len * (s1 - s0) / c.step));
+      for (let k = 1; k <= n; k++) { const s = s0 + (s1 - s0) * k / n, x = x0 + (x1 - x0) * s, y = y0 + (y1 - y0) * s; CollisionSystem.explosionVsEnemies(this.game, x, y, c.radius, c.damage); this.game.fx.emit(x, y, 2, 'hit', c.color); }
+    }
+    this.game.camera.addShake(c.shake, 0.1); if (s1 >= 1) this.run = null;
+  }
+  render(ctx) {
+    const r = this.run; if (!r) return; const c = this.cfg, p = 0.5 + 0.5 * Math.sin(this.game.time * 14); ctx.save();
+    for (const [x0, y0, x1, y1] of this.lines()) {
+      if (r.t < c.delay) { ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,208,112,.1)'; ctx.lineWidth = c.radius * 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.strokeStyle = 'rgba(255,208,112,' + (0.25 + 0.5 * p) + ')'; ctx.lineWidth = 2; ctx.setLineDash([10, 10]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); continue; }
+      const x = x0 + (x1 - x0) * r.s, y = y0 + (y1 - y0) * r.s, a = Math.atan2(y1 - y0, x1 - x0);
+      ctx.strokeStyle = c.color; ctx.lineWidth = 3; ctx.shadowColor = c.color; ctx.shadowBlur = 12; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * 45, y + Math.sin(a) * 45); ctx.stroke();
+      ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = '#e8f0ff'; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-12, -12); ctx.lineTo(-6, 0); ctx.lineTo(-12, 12); ctx.closePath(); ctx.fill(); ctx.rotate(-a); ctx.translate(-x, -y);
+    }
+    if (r.t < c.delay) { ctx.setLineDash([]); ctx.fillStyle = 'rgba(255,208,112,' + (0.5 + 0.5 * p) + ')'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('STRAFING RUN INBOUND', GAME_CONFIG.W / 2, 90); }
+    ctx.restore();
+  }
+}
+
+/* ---------------- SYSTEMS ---------------- */
+/** All hit tests. Static helpers; see header for rules. */
+class CollisionSystem {
+  static circles(ax, ay, ar, bx, by, br) { return dist2(ax, ay, bx, by) <= (ar + br) ** 2; }
+  /** Projectile vs enemy: nearest-the-turret first, each hit uses 1 pierce, a given enemy is hit once per projectile. */
+  static projectilesVsEnemies(game) {
+    const E = game.enemies.items;
+    for (const p of game.projectiles.items) {
+      if (!p.active || !p.collides) continue; let hits = null;
+      for (const e of E) if (e.active && !p.hit.includes(e) && e.overlaps(p.x, p.y, p.radius)) (hits || (hits = [])).push(e);
+      if (!hits) continue; hits.sort((a, b) => b.y - a.y);
+      for (const e of hits) { if (!e.active) continue; p.hit.push(e); e.hurtCircle(p.x, p.y, p.radius, p.damage, false); p.onHit(e); if (--p.pierce <= 0) { p.expire(); break; } }
+    }
+  }
+  static explosionVsEnemies(game, x, y, r, dmg, basicDmg) { for (const e of game.enemies.items) if (e.active) e.hurtCircle(x, y, r, e.isBasicEnemy && basicDmg != null ? basicDmg : dmg, true); }
+  static checkDefenseLine(game) { for (const e of game.enemies.items) if (e.active) e.checkDefenseLine(GAME_CONFIG.defenseY); }
+  static findInterceptable(game, x, y, range) { for (const p of game.projectiles.items) if (p.active && p.interceptable && dist2(p.x, p.y, x, y) <= range * range) return p; return null; }
+}
+/** Procedural waves. generateWave(n) returns params + a time-sorted spawn queue (random timing plus a scheduled line event). */
+class WaveManager {
+  constructor(game) { this.game = game; this.reset(); }
+  reset() { this.wave = 0; this.queue = []; this.t = 0; this.active = false; this.mult = { hm: 1, sm: 1, dm: 1 }; this.params = null; }
+  generateWave(n) {
+    const c = WAVE_CONFIG, W = GAME_CONFIG.W; let budget = (c.baseBudget + c.budgetPerWave * (n - 1)) * Math.pow(c.growth, n - 1); if (n % c.spikeEvery === 0) budget *= c.spikeMult;
+    const types = Object.keys(ENEMY_CONFIG).filter(k => n >= ENEMY_CONFIG[k].minWave), adv = types.filter(k => !ENEMY_CONFIG[k].isBasicEnemy), weights = {}; types.forEach(k => weights[k] = ENEMY_CONFIG[k].weight);
+    const p = { waveNumber: n, enemyBudget: Math.round(budget), spawnInterval: Math.max(c.minInterval, c.baseInterval * Math.pow(c.intervalDecay, n - 1)), enemyTypeWeights: weights,
+      healthMultiplier: 1 + c.hpPerWave * (n - 1), speedMultiplier: Math.min(c.maxSpeedMult, 1 + c.speedPerWave * (n - 1)), damageMultiplier: 1 + Math.floor((n - 1) / c.dmgEvery) * 0.5,
+      specialEnemyChance: Math.min(c.specialMax, c.specialPerWave * n), maxConcurrentEnemies: Math.min(c.maxConcurrentCap, c.maxConcurrentBase + n * c.maxConcurrentPerWave) };
+    const pick = (list, left) => { const ok = list.filter(k => ENEMY_CONFIG[k].cost <= left); if (!ok.length) return null; let r = Math.random() * ok.reduce((s, k) => s + weights[k], 0); for (const k of ok) { r -= weights[k]; if (r <= 0) return k; } return ok[0]; };
+    const q = [], lineCnt = n >= c.lineEventWave ? Math.min(c.lineMax, 2 + (n >> 1)) : 0; let left = budget - lineCnt, t = 1.5;
+    while (left > 0) {
+      let k = adv.length && Math.random() < p.specialEnemyChance ? pick(adv, left) : null; k = k || pick(types, left); if (!k) break;
+      left -= ENEMY_CONFIG[k].cost; t += Math.random() < c.burstChance ? 0.12 : p.spawnInterval * rnd(0.6, 1.4); q.push({ time: t, type: k, x: rnd(60, W - 60) });
+    }
+    for (let i = 0; i < lineCnt; i++) q.push({ time: t * 0.5, type: 'Walker', x: clamp(W / 2 + (i - (lineCnt - 1) / 2) * 50, 40, W - 40) });
+    q.sort((a, b) => a.time - b.time); p.queue = q; return p;
+  }
+  start(n) { this.wave = n; this.params = this.generateWave(n); this.mult = { hm: this.params.healthMultiplier, sm: this.params.speedMultiplier, dm: this.params.damageMultiplier }; this.queue = this.params.queue.slice(); this.t = 0; this.active = true; }
+  activeCount() { let n = 0; for (const e of this.game.enemies.items) if (e.active) n++; return n; }
+  update(dt) {
+    if (!this.active) return; this.t += dt; let n = this.activeCount();
+    while (this.queue.length && this.queue[0].time <= this.t && n < this.params.maxConcurrentEnemies) { const s = this.queue.shift(); this.game.enemies.add(new ENEMIES[s.type](this.game, s.x, GAME_CONFIG.spawnY)); n++; }
+  }
+  remaining() { let n = this.queue.length; for (const e of this.game.enemies.items) if (e.active) n += e.remainingCount(); return n + this.game.enemies.pending.length; }
+  isComplete() { return this.active && !this.queue.length && !this.game.enemies.pending.length && this.game.enemies.items.every(e => !e.active); }
+}
+/** Player turret: aim, recoil, rendering only (weapons are independent). */
+class Turret {
+  constructor() { this.x = PLAYER_CONFIG.x; this.y = PLAYER_CONFIG.y; this.angle = -Math.PI / 2; this.kick = 0; }
+  aim(m) { let a = Math.atan2(m.y - this.y, m.x - this.x); if (a > 0) a = a < Math.PI / 2 ? -0.14 : -Math.PI + 0.14; this.angle = clamp(a, -Math.PI + 0.14, -0.14); }
+  muzzle() { const l = PLAYER_CONFIG.barrel; return { x: this.x + Math.cos(this.angle) * l, y: this.y + Math.sin(this.angle) * l }; }
+  dir() { return { x: Math.cos(this.angle), y: Math.sin(this.angle) }; }
+  recoil() { this.kick = PLAYER_CONFIG.recoilKick; }
+  /** Moves horizontally: d = -1/0/1. */ move(d, dt) { this.x = clamp(this.x + d * PLAYER_CONFIG.moveSpeed * dt, PLAYER_CONFIG.baseR, GAME_CONFIG.W - PLAYER_CONFIG.baseR); }
+  update(dt) { this.kick = Math.max(0, this.kick - PLAYER_CONFIG.recoilRecover * dt); }
+  render(ctx) {
+    ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.angle); ctx.fillStyle = '#9bb4e8'; ctx.fillRect(-this.kick, -5, PLAYER_CONFIG.barrel, 10); ctx.restore();
+    ctx.fillStyle = '#26356b'; ctx.strokeStyle = '#4fd1ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(this.x, this.y, PLAYER_CONFIG.baseR, 0, TAU); ctx.fill(); ctx.stroke();
+  }
+}
+/** HUD on canvas + HTML overlay screens (buttons call Game methods via data-act). */
+class UIManager {
+  constructor(game, ov) { this.game = game; this.ov = ov; ov.addEventListener('click', e => { const a = e.target.dataset.act; if (a) game[a](); });
+    ov.addEventListener('change', e => { const d = e.target.dataset; if (d.slot !== undefined) game.setLoadoutSlot(+d.slot, e.target.value); else if (d.ab) game.setAbilityChoice(e.target.value); }); }
+  show(html, cls = '') { this.ov.innerHTML = '<div class="box ' + cls + '">' + html + '</div>'; }
+  hide() { this.ov.innerHTML = ''; }
+  showStart() { this.show('<h1>Turret Defense</h1><p>Stop the waves before they cross the defense line.</p><p><b>Mouse</b> aim, <b>click</b> fire<br><b>A/D</b> or arrows move the turret (dodge bombers!)<br><b>1-4</b> weapon slots<br><b>E</b> or <b>Space</b> ability (set loadout between waves)<br><b>P</b>/<b>Esc</b> pause, <b>M</b> mute, <b>R</b> restart when dead</p><button data-act="start">Start Game</button>'); }
+  showPause() { this.show('<h2>Paused</h2><button data-act="resume">Resume</button>'); }
+  showIntermission(n, g) {
+    const head = n === 1 ? '<h2>Choose your loadout</h2><p>Pick your weapons and ability, then start.</p>' : '<h2>Wave ' + (n - 1) + ' cleared</h2><p>Score ' + g.score + ' · Kills ' + g.kills + '</p>';
+    this.show(head + '<div class="lh">LOADOUT</div>' + this.loadoutHTML(g) + '<p class="next">Next: Wave ' + n + '</p><button data-act="startNextWave">Continue</button>', 'wide');
+  }
+  wstat(c) { return (c.cooldown < 0.1 ? Math.round(1 / c.cooldown) + ' shots/s' : c.cooldown + 's cooldown') + (c.magazine ? ' · ' + c.magazine + ' rounds' : c.usesPerWave ? ' · ' + c.usesPerWave + ' per wave' : ''); }
+  /** Loadout menu: slot 1 is always the Handgun; slots 2-4 and the ability are selectable (duplicates swap). */
+  loadoutHTML(g) {
+    const cur = g.loadout.names(), sel = (attr, list, val, label) => '<select ' + attr + '>' + list.map(k => '<option value="' + k + '"' + (k === val ? ' selected' : '') + '>' + label(k) + '</option>').join('') + '</select>';
+    const card = (l, s, d) => '<div class="card"><div class="lbl">' + l + '</div>' + s + '<div class="d">' + d + '</div></div>';
+    let h = '<div class="row">' + card('SLOT 1', '<select disabled><option>Handgun</option></select>', 'Always equipped');
+    for (let i = 1; i < 4; i++) h += card('SLOT ' + (i + 1), sel('data-slot="' + i + '"', PLAYER_CONFIG.optionalWeapons, cur[i], k => WEAPON_CONFIG[k].name), this.wstat(WEAPON_CONFIG[cur[i]]));
+    const ab = ABILITY_CONFIG[g.abilityName]; return h + '</div><div class="row">' + card('ABILITY', sel('data-ab="1"', PLAYER_CONFIG.abilityOptions, g.abilityName, k => ABILITY_CONFIG[k].name), ab.cooldown + 's cooldown · ' + ab.usesPerWave + ' per wave') + '</div>';
+  }
+  showGameOver(g) { this.show('<h2>Game Over</h2><p>Wave reached: ' + g.waves.wave + '</p><p>Enemies killed: ' + g.kills + ' · Score ' + g.score + '</p><button data-act="restart">Restart (R)</button>'); }
+  renderHUD(ctx, g) {
+    const W = GAME_CONFIG.W, H = GAME_CONFIG.H; ctx.save(); ctx.font = 'bold 14px system-ui'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#9fb4ff'; ctx.fillText('HEALTH', 14, 20);
+    for (let i = 0; i < PLAYER_CONFIG.health; i++) { ctx.fillStyle = i < g.health ? '#ff4d6d' : '#2a2f55'; ctx.fillRect(80 + i * 22, 12, 18, 16); }
+    ctx.fillStyle = '#dfe8ff'; ctx.textAlign = 'center'; ctx.fillText('WAVE ' + g.waves.wave + '   SCORE ' + g.score, W / 2, 20); ctx.fillText('ENEMIES LEFT ' + g.waves.remaining(), W / 2, 40);
+    ctx.textAlign = 'right'; ctx.font = '12px system-ui'; ctx.fillStyle = '#6f7fb5'; ctx.fillText('P pause · M ' + (g.audio.muted ? 'unmute' : 'mute'), W - 12, 20);
+    ctx.textAlign = 'left';
+    g.loadout.slots.forEach((w, i) => {
+      const x = 12 + i * 84, y = H - 50, sel = i === g.loadout.index; ctx.fillStyle = '#10163a'; ctx.fillRect(x, y, 78, 40);
+      const f = w.t > 0 ? w.t / w.cfg.cooldown : 0, dead = w.ammo <= 0; ctx.fillStyle = dead ? '#3a1020' : '#27408f'; ctx.fillRect(x, y + 40 * (1 - (dead ? 1 : f)), 78, 40 * (dead ? 1 : f));
+      ctx.strokeStyle = sel ? '#4fd1ff' : '#2a3a7a'; ctx.lineWidth = sel ? 2 : 1; ctx.strokeRect(x, y, 78, 40); ctx.fillStyle = '#dfe8ff'; ctx.font = 'bold 12px system-ui'; ctx.fillText('[' + w.key + '] ' + (w.cfg.short || w.name), x + 6, y + 14);
+      if (w.cfg.usesPerWave) ctx.fillText('uses: ' + w.ammo + '/' + w.cfg.usesPerWave, x + 6, y + 30); else if (w.cfg.magazine) ctx.fillText('ammo: ' + w.ammo, x + 6, y + 30);
+    });
+    const a = g.ability, ax = W - 170, ay = H - 50; ctx.fillStyle = '#10163a'; ctx.fillRect(ax, ay, 158, 40); ctx.fillStyle = '#5a2a2a'; if (a.cd > 0) ctx.fillRect(ax, ay, 158 * a.cd / a.cfg.cooldown, 40);
+    ctx.strokeStyle = a.canActivate() ? '#ff4d4d' : '#2a3a7a'; ctx.strokeRect(ax, ay, 158, 40); ctx.fillStyle = '#dfe8ff'; ctx.fillText('[E] ' + a.name + '  uses ' + a.uses + '/' + a.cfg.usesPerWave, ax + 6, ay + 14); ctx.fillText(a.cd > 0 ? 'cooldown ' + a.cd.toFixed(1) + 's' : a.uses > 0 ? 'READY' : 'spent', ax + 6, ay + 30);
+    if (g.bannerT > 0) { ctx.globalAlpha = Math.min(1, g.bannerT); ctx.textAlign = 'center'; ctx.font = 'bold 44px system-ui'; ctx.fillStyle = '#4fd1ff'; ctx.fillText('WAVE ' + g.waves.wave, W / 2, H / 2 - 60); }
+    ctx.restore();
+  }
+}
+
+/* ---------------- REGISTRIES ---------------- */
+const ENEMIES = { Walker, Dasher, Swarmer: SwarmerGroup, Shielder, Splitter, Interceptor, Bomber };
+const WEAPONS = { Handgun, SniperRifle, LandmineLauncher, MissileLauncher, Gatling, Incendiary };
+const PROJECTILES = { Bullet, LandmineShell, MissileProj, IncendiaryShell };
+const ABILITIES = { CarpetBombAirstrike, FighterStrafing };
+
+/* ---------------- GAME ---------------- */
+/** Owns loop, state ('menu'|'playing'|'paused'|'intermission'|'gameover'), managers and world. */
+class Game {
+  constructor(canvas, ov) {
+    this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.input = new InputManager(canvas); this.camera = new Camera(); this.audio = new AudioManager(); this.fx = new EffectManager();
+    this.enemies = new EntityManager(); this.projectiles = new EntityManager(); this.waves = new WaveManager(this); this.ui = new UIManager(this, ov); this.turret = new Turret();
+    this.state = 'menu'; this.time = 0; this.score = 0; this.kills = 0; this.health = PLAYER_CONFIG.health; this.bannerT = 0; this.hurtFlash = 0; this.last = 0;
+    this.loadout = new WeaponLoadout(this, PLAYER_CONFIG.loadout); this.setAbility(PLAYER_CONFIG.ability);
+    this.stars = Array.from({ length: GAME_CONFIG.starCount }, () => ({ x: rnd(0, GAME_CONFIG.W), y: rnd(0, GAME_CONFIG.H), s: rnd(0.5, 1.8), p: rnd(0, TAU) }));
+    const sc = document.createElement('canvas'); sc.width = 1; sc.height = 4; const sx = sc.getContext('2d'); sx.fillStyle = 'rgba(0,0,0,.18)'; sx.fillRect(0, 0, 1, 1); this.scan = this.ctx.createPattern(sc, 'repeat');
+    this.ui.showStart(); requestAnimationFrame(t => this.loop(t));
+  }
+  /** Called by Start button: unlocks audio, begins wave 1. */ start() { this.audio.init(); this.restart(); }
+  /** Fully resets score, health, loadout, cooldowns, effects, waves; begins wave 1. */
+  restart() {
+    this.audio.init(); this.enemies.clear(); this.projectiles.clear(); this.fx.reset(); this.health = PLAYER_CONFIG.health; this.score = 0; this.kills = 0; this.hurtFlash = 0;
+    this.loadout = new WeaponLoadout(this, PLAYER_CONFIG.loadout); this.setAbility(PLAYER_CONFIG.ability); this.waves.reset(); this.turret = new Turret(); this.state = 'intermission'; this.ui.showIntermission(1, this); /* loadout screen before wave 1 */
+  }
+  beginWave(n) { this.ui.hide(); this.waves.start(n); this.loadout.resetForNewWave(); this.ability.resetForNewWave(); this.projectiles.clear(); this.state = 'playing'; this.bannerT = GAME_CONFIG.bannerTime; this.audio.play('wave'); }
+  startNextWave() { this.beginWave(this.waves.wave + 1); }
+  /** Equips ability by registry name (fresh cooldown/uses). */ setAbility(name) { this.ability = new ABILITIES[name](this, ABILITY_CONFIG[name]); this.abilityName = name; }
+  /** Loadout menu: put weapon `name` in slot i; if it is equipped elsewhere the two slots swap. */
+  setLoadoutSlot(i, name) { const cur = this.loadout.names(), j = cur.indexOf(name); if (j >= 0 && j !== i) this.loadout.setSlot(j, cur[i]); this.loadout.setSlot(i, name); this.ui.showIntermission(this.waves.wave + 1, this); }
+  setAbilityChoice(name) { this.setAbility(name); this.ui.showIntermission(this.waves.wave + 1, this); }
+  pause() { if (this.state === 'playing') { this.state = 'paused'; this.ui.showPause(); } }
+  resume() { if (this.state === 'paused') { this.state = 'playing'; this.ui.hide(); } }
+  damagePlayer(n) { if (this.state !== 'playing') return; this.health = Math.max(0, this.health - n); this.camera.addShake(10, 0.3); this.hurtFlash = 0.5; this.audio.play('bottom'); if (this.health <= 0) this.gameOver(); }
+  gameOver() { this.state = 'gameover'; this.audio.play('gameover'); this.ui.showGameOver(this); }
+  /** Shared explosion: damages enemies (damage / basicDamage), optionally the player (hurtsPlayer), plus visuals/shake/sound. */
+  explode(o) {
+    if (o.damage > 0 || o.basicDamage != null) CollisionSystem.explosionVsEnemies(this, o.x, o.y, o.radius, o.damage, o.basicDamage);
+    this.fx.ring(o.x, o.y, o.radius, o.color, o.big ? 0.9 : 0.45); this.fx.emit(o.x, o.y, o.big ? 140 : 26, 'explosion', o.color); this.camera.addShake(o.shake || 4, o.big ? 0.7 : 0.3); this.audio.play('explosion');
+    if (o.hurtsPlayer && dist2(o.x, o.y, this.turret.x, this.turret.y) <= (o.radius + PLAYER_CONFIG.baseR) ** 2) this.damagePlayer(o.hurtsPlayer); /* ranged attacks only hurt if they hit the turret */
+  }
+  loop(ts) { const dt = Math.min(GAME_CONFIG.maxDt, (ts - this.last) / 1000 || 0); this.last = ts; this.frame(dt); requestAnimationFrame(t => this.loop(t)); }
+  frame(dt) {
+    const i = this.input; if (i.isKeyPressed('m')) this.audio.toggleMute();
+    if (i.isKeyPressed('p') || i.isKeyPressed('escape')) { if (this.state === 'playing') this.pause(); else if (this.state === 'paused') this.resume(); }
+    if (i.isKeyPressed('r') && this.state === 'gameover') this.restart();
+    this.camera.update(dt); if (this.state === 'playing') this.update(dt); this.render(); i.endFrame();
+  }
+  update(dt) {
+    this.time += dt; const i = this.input;
+    this.turret.move(((i.isKeyDown('d') || i.isKeyDown('arrowright')) ? 1 : 0) - ((i.isKeyDown('a') || i.isKeyDown('arrowleft')) ? 1 : 0), dt); this.turret.aim(i.getMouseWorldPosition());
+    this.loadout.slots.forEach((w, k) => { if (i.isKeyPressed(w.key)) this.loadout.select(k); });
+    if (i.isKeyPressed(PLAYER_CONFIG.abilityKey) || i.isKeyPressed(' ')) this.ability.activate(this);
+    const w = this.loadout.current; for (let n = 0; n < 4 && i.isMouseDown() && w.canFire(); n++) w.fire(this.turret.muzzle(), this.turret.dir(), this);
+    this.loadout.update(dt); this.ability.update(dt); this.turret.update(dt); this.waves.update(dt); this.enemies.update(dt); this.projectiles.update(dt);
+    CollisionSystem.projectilesVsEnemies(this); CollisionSystem.checkDefenseLine(this); this.fx.update(dt); this.enemies.sweep(); this.projectiles.sweep();
+    this.bannerT -= dt; this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+    if (this.state === 'playing' && this.waves.isComplete()) { this.state = 'intermission'; this.projectiles.clear(); this.audio.play('wave'); this.ui.showIntermission(this.waves.wave + 1, this); }
+  }
+  render() {
+    const c = this.ctx, W = GAME_CONFIG.W, H = GAME_CONFIG.H, t = performance.now() / 1000; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#070a1a'; c.fillRect(0, 0, W, H);
+    c.save(); this.camera.apply(c);
+    const gs = GAME_CONFIG.gridSize, off = (t * GAME_CONFIG.gridScroll) % gs; c.strokeStyle = 'rgba(80,110,200,.09)'; c.lineWidth = 1; c.beginPath();
+    for (let x = 0; x <= W; x += gs) { c.moveTo(x, 0); c.lineTo(x, H); } for (let y = off - gs; y <= H; y += gs) { c.moveTo(0, y); c.lineTo(W, y); } c.stroke();
+    for (const s of this.stars) { c.fillStyle = 'rgba(200,220,255,' + (0.3 + 0.3 * Math.sin(t * 2 + s.p)) + ')'; c.fillRect(s.x, (s.y + t * 6 * s.s) % H, s.s, s.s); }
+    const g = c.createLinearGradient(0, 0, 0, 70); g.addColorStop(0, 'rgba(255,60,90,.18)'); g.addColorStop(1, 'rgba(255,60,90,0)'); c.fillStyle = g; c.fillRect(0, 0, W, 70);
+    c.strokeStyle = '#4fd1ff'; c.lineWidth = 2; c.setLineDash([12, 8]); c.shadowColor = '#4fd1ff'; c.shadowBlur = 8; c.beginPath(); c.moveTo(0, GAME_CONFIG.defenseY); c.lineTo(W, GAME_CONFIG.defenseY); c.stroke(); c.setLineDash([]); c.shadowBlur = 0;
+    this.enemies.render(c); this.projectiles.render(c); this.ability.render(c); this.fx.render(c); this.turret.render(c); c.restore();
+    if (this.hurtFlash > 0) { c.fillStyle = 'rgba(255,40,60,' + this.hurtFlash * 0.5 + ')'; c.fillRect(0, 0, W, H); }
+    this.ui.renderHUD(c, this); c.fillStyle = this.scan; c.fillRect(0, 0, W, H);
+  }
+}
+new Game(document.getElementById('c'), document.getElementById('ov'));
+})();
+</script></body></html>
