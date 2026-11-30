@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Arcanum Table — Tarot Sandbox</title>
+<style>
+  :root{
+    --bg-void:#08070c;
+    --bg-table-1:#151220;
+    --bg-table-2:#0c0a12;
+    --panel:#161320;
+    --panel-border:#382f47;
+    --gold:#c9a15a;
+    --gold-dim:#6b5a3e;
+    --gold-bright:#e6c785;
+    --ink:#e8e2d0;
+    --ink-dim:#9a91a8;
+    --text-dim:#7d7590;
+    --arcane:#8a6fd8;
+    --wands:#d98a4a;
+    --cups:#5a9bd8;
+    --swords:#c7c2d1;
+    --pentacles:#7bbf6a;
+    --danger:#c85a5a;
+    --font-display:'Palatino Linotype','Book Antiqua',Georgia,'Times New Roman',serif;
+    --font-body:Georgia,'Times New Roman',serif;
+    --font-mono:'Courier New',monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;width:100%;height:100%;overflow:hidden;
+    background:var(--bg-void);
+    font-family:var(--font-body);
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+  }
+  #app{position:relative;width:100vw;height:100vh;display:flex;flex-direction:column;}
+
+  /* ---------- Toolbar ---------- */
+  #toolbar{
+    position:relative;z-index:50;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 26px;
+    background:linear-gradient(180deg,#131018 0%, rgba(19,16,24,0.0) 100%);
+    border-bottom:1px solid #241f30;
+    flex:0 0 auto;
+  }
+  #title-block{display:flex;flex-direction:column;gap:2px;}
+  #title-block h1{
+    margin:0;font-family:var(--font-display);font-weight:400;
+    font-size:20px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold-bright);
+  }
+  #title-block span{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.12em;color:var(--text-dim);}
+
+  #controls{display:flex;align-items:center;gap:10px;}
+  .btn{
+    appearance:none;border:1px solid var(--gold-dim);background:#1c1826;color:var(--ink);
+    font-family:var(--font-mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;
+    padding:10px 18px;border-radius:6px;cursor:pointer;transition:all .15s ease;
+  }
+  .btn:hover:not(:disabled){border-color:var(--gold);background:#241f33;color:var(--gold-bright);transform:translateY(-1px);}
+  .btn:active:not(:disabled){transform:translateY(0);}
+  .btn:disabled{opacity:.35;cursor:not-allowed;}
+  .btn-primary{border-color:var(--gold);color:var(--gold-bright);}
+  .btn-icon{
+    width:36px;height:36px;padding:0;display:flex;align-items:center;justify-content:center;
+    border-radius:50%;
+  }
+
+  /* ---------- Tabletop ---------- */
+  #tabletop{
+    position:relative;flex:1 1 auto;overflow:hidden;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 40%, var(--bg-table-1) 0%, var(--bg-table-2) 70%, #060509 100%);
+    perspective:1400px;
+  }
+  #tabletop::before{
+    content:'';position:absolute;inset:0;pointer-events:none;opacity:.05;
+    background-image:
+      repeating-linear-gradient(45deg, #fff 0px, transparent 1px, transparent 3px),
+      repeating-linear-gradient(-45deg, #fff 0px, transparent 1px, transparent 3px);
+  }
+  #tabletop::after{
+    content:'';position:absolute;inset:0;pointer-events:none;
+    box-shadow:inset 0 0 180px rgba(0,0,0,.75);
+  }
+
+  /* ---------- Deck pile ---------- */
+  #deckPile{
+    position:absolute;left:6%;top:50%;transform:translateY(-50%);
+    width:130px;height:190px;cursor:grab;z-index:10;
+  }
+  #deckPile:active{cursor:grabbing;}
+  .deck-card{
+    position:absolute;inset:0;border-radius:12px;
+    background: var(--custom-back-image, none) center/cover no-repeat,
+                linear-gradient(135deg,#241c33,#150f1e);
+    border:2px solid var(--gold-dim);
+    box-shadow:0 8px 22px rgba(0,0,0,.6);
+  }
+  .deck-card:nth-of-type(1){transform:translate(3px,5px) rotate(-2.2deg);z-index:1;}
+  .deck-card:nth-of-type(2){transform:translate(-2px,3px) rotate(1.6deg);z-index:2;}
+  .deck-card:nth-of-type(3){transform:translate(1px,-2px) rotate(-1deg);z-index:3;}
+  .deck-card-top{
+    z-index:4;display:flex;align-items:center;justify-content:center;
+    transition:transform .18s ease;
+  }
+  #deckPile:hover .deck-card-top{transform:translateY(-6px) scale(1.02);}
+  .deck-card-top .back-emblem{width:64%;height:64%;color:var(--gold-dim);opacity:.8;}
+  .deck-count{
+    position:absolute;bottom:-28px;left:0;right:0;text-align:center;
+    font-family:var(--font-mono);font-size:12px;letter-spacing:.16em;color:var(--text-dim);z-index:6;
+  }
+  .deck-hint{
+    position:absolute;top:-28px;left:0;right:0;text-align:center;
+    font-family:var(--font-display);font-size:10.5px;letter-spacing:.32em;text-transform:uppercase;
+    color:var(--gold);z-index:6;opacity:.85;
+  }
+  @keyframes shuffleJitter{
+    0%{transform:translateX(0) translateY(0) rotate(0deg);}
+    15%{transform:translateX(-16px) translateY(-4px) rotate(-6deg);}
+    32%{transform:translateX(13px) translateY(2px) rotate(5deg);}
+    50%{transform:translateX(-9px) translateY(-2px) rotate(-3deg);}
+    68%{transform:translateX(7px) translateY(1px) rotate(2deg);}
+    85%{transform:translateX(-3px) rotate(-1deg);}
+    100%{transform:translateX(0) translateY(0) rotate(0deg);}
+  }
+  #deckPile.shuffling .deck-card{animation:shuffleJitter .5s ease-in-out;}
+  #deckPile.shuffling .deck-card:nth-of-type(2){animation-delay:.02s;}
+  #deckPile.shuffling .deck-card:nth-of-type(3){animation-delay:.04s;}
+  #deckPile.shuffling .deck-card-top{animation:shuffleJitter .5s ease-in-out;animation-delay:.01s;}
+
+  /* ---------- Cards on the table ---------- */
+  .card-wrapper{
+    position:absolute;left:0;top:0;width:130px;height:190px;
+    cursor:grab;touch-action:none;will-change:transform;
+    transition:transform .16s cubic-bezier(.2,.8,.2,1);
+    transform-style:preserve-3d;
+  }
+  .card-wrapper:active{cursor:grabbing;}
+  .card-flip{
+    position:relative;width:100%;height:100%;transform-style:preserve-3d;
+    transition:transform .35s cubic-bezier(.3,.6,.3,1);
+  }
+  .card-face{
+    position:absolute;inset:0;border-radius:11px;backface-visibility:hidden;
+    display:flex;flex-direction:column;overflow:hidden;
+    box-shadow:0 12px 30px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.4);
+  }
+  .card-front{
+    background:linear-gradient(160deg,#1d1928 0%,#141019 100%);
+    border:1.5px solid var(--gold-dim);
+    padding:8px 8px 10px;
+  }
+  .card-front[data-arcana="major"]{border-color:var(--gold);}
+  .card-name{
+    font-family:var(--font-display);font-size:11px;letter-spacing:.06em;text-align:center;
+    color:var(--gold-bright);text-transform:uppercase;line-height:1.15;
+    padding-bottom:6px;border-bottom:1px solid #35304430;min-height:26px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .card-art{flex:1;display:flex;align-items:center;justify-content:center;color:var(--gold);padding:4px 2px;}
+  .card-art svg{width:100%;height:100%;overflow:visible;}
+  .card-footer{
+    display:flex;align-items:center;justify-content:center;gap:5px;min-height:14px;
+  }
+  .suit-chip{width:7px;height:7px;border-radius:50%;display:inline-block;}
+  .suit-chip.wands{background:var(--wands);}
+  .suit-chip.cups{background:var(--cups);}
+  .suit-chip.swords{background:var(--swords);}
+  .suit-chip.pentacles{background:var(--pentacles);}
+  .card-footer-label{font-family:var(--font-mono);font-size:8.5px;letter-spacing:.1em;color:var(--text-dim);text-transform:uppercase;}
+
+  .card-back{
+    background: var(--custom-back-image, none) center/cover no-repeat,
+                linear-gradient(160deg,#241c33 0%,#140f1c 100%);
+    border:1.5px solid var(--gold-dim);
+    transform:rotateY(180deg);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .card-back .back-emblem{width:58%;height:58%;color:var(--gold-dim);}
+
+  /* reversed indicator: subtle glow line, unobtrusive */
+  .card-wrapper.is-reversed .card-front{box-shadow:inset 0 0 0 1.5px rgba(138,111,216,.35), 0 12px 30px rgba(0,0,0,.55);}
+
+  /* ---------- Tooltip ---------- */
+  #tooltip{
+    position:fixed;z-index:200;max-width:270px;pointer-events:none;
+    background:#171320;border:1px solid var(--gold-dim);border-radius:8px;
+    padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.6);
+    opacity:0;transform:translateY(4px);transition:opacity .12s ease, transform .12s ease;
+  }
+  #tooltip.visible{opacity:1;transform:translateY(0);}
+  .tooltip-title{
+    font-family:var(--font-display);font-size:14px;letter-spacing:.05em;color:var(--gold-bright);
+    margin-bottom:8px;text-transform:uppercase;border-bottom:1px solid #322b40;padding-bottom:6px;
+  }
+  .tooltip-row{font-size:12.5px;line-height:1.45;color:var(--ink-dim);margin-bottom:6px;opacity:.55;}
+  .tooltip-row:last-child{margin-bottom:0;}
+  .tooltip-row.active{opacity:1;color:var(--ink);}
+  .tt-label{
+    display:inline-block;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--gold);margin-right:6px;
+  }
+  .tooltip-row.active .tt-label{color:var(--gold-bright);}
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed;left:50%;bottom:34px;transform:translate(-50%,12px);z-index:300;
+    background:#1c1826;border:1px solid var(--gold-dim);color:var(--ink);
+    font-family:var(--font-mono);font-size:12px;letter-spacing:.05em;
+    padding:10px 18px;border-radius:20px;opacity:0;pointer-events:none;
+    transition:opacity .2s ease, transform .2s ease;
+  }
+  #toast.visible{opacity:1;transform:translate(-50%,0);}
+
+  /* ---------- Legend / footer ---------- */
+  #legend{
+    position:absolute;left:50%;bottom:16px;transform:translateX(-50%);
+    display:flex;gap:22px;z-index:20;pointer-events:none;
+    font-family:var(--font-mono);font-size:10px;letter-spacing:.05em;color:var(--text-dim);
+    opacity:.7;
+  }
+  #legend span b{color:var(--gold);font-weight:400;}
+
+  /* ---------- Settings panel ---------- */
+  #settingsPanel{
+    position:absolute;top:64px;right:26px;z-index:60;width:260px;
+    background:var(--panel);border:1px solid var(--panel-border);border-radius:10px;
+    padding:16px;box-shadow:0 16px 40px rgba(0,0,0,.6);
+    display:none;flex-direction:column;gap:10px;
+  }
+  #settingsPanel.open{display:flex;}
+  #settingsPanel h3{
+    margin:0 0 4px;font-family:var(--font-display);font-size:12.5px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--gold-bright);
+  }
+  #settingsPanel label{font-size:11px;color:var(--ink-dim);line-height:1.4;}
+  #settingsPanel input[type="file"]{
+    font-size:10.5px;color:var(--ink-dim);
+  }
+  .settings-row{display:flex;flex-direction:column;gap:6px;}
+  .small-btn{
+    font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+    background:#1c1826;border:1px solid var(--gold-dim);color:var(--ink-dim);
+    padding:6px 10px;border-radius:5px;cursor:pointer;align-self:flex-start;
+  }
+  .small-btn:hover{border-color:var(--gold);color:var(--gold-bright);}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <div id="title-block">
+      <h1>The Arcanum Table</h1>
+      <span>a quiet tabletop for the seventy-eight</span>
+    </div>
+    <div id="controls">
+      <button class="btn btn-primary" id="drawFiveBtn">Draw 5</button>
+      <button class="btn" id="recallBtn">Recall</button>
+      <button class="btn btn-icon" id="settingsBtn" title="Settings">⚙</button>
+    </div>
+  </div>
+
+  <div id="tabletop">
+    <div id="deckPile">
+      <div class="deck-hint">Deck</div>
+      <div class="deck-card"></div>
+      <div class="deck-card"></div>
+      <div class="deck-card"></div>
+      <div class="deck-card deck-card-top" id="deckTop"></div>
+      <div class="deck-count" id="deckCount">78</div>
+    </div>
+  </div>
+
+  <div id="legend">
+    <span><b>LMB drag</b> from deck — draw</span>
+    <span><b>LMB drag</b> — move</span>
+    <span><b>Double-click</b> — reorient</span>
+    <span><b>RMB click</b> — flip</span>
+  </div>
+
+  <div id="settingsPanel">
+    <h3>Table Settings</h3>
+    <div class="settings-row">
+      <label>Custom card back image — replaces the default emblem on every card and the deck.</label>
+      <input type="file" id="backImageInput" accept="image/*">
+      <button class="small-btn" id="resetBackBtn">Reset to default</button>
+    </div>
+  </div>
+
+  <div id="tooltip"></div>
+  <div id="toast"></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* =========================================================================
+   CONFIG — every tunable value lives here so future changes stay localized
+   ========================================================================= */
+const CONFIG = {
+  card: { width: 130, height: 190 },
+  drag: { thresholdPx: 5 },
+  interaction: { doubleClickMs: 350 },
+  shuffle: { durationMs: 500, repeatsMin: 2, repeatsMax: 5, riffleMinClump: 1, riffleMaxClump: 3 },
+  hover: { maxTiltDeg: 15, hoverScale: 1.13, liftPx: 16 },
+  audio: { masterVolume: 0.45 },
+  spread: { count: 5, gapPx: 148 },
+  reversedChance: 0.35,
+  keybinds: { drawFive: 'KeyD', recall: 'KeyR' },
+  cardBackImageUrl: null // set at runtime via the settings panel
+};
+
+/* =========================================================================
+   SMALL MATH HELPERS
+   ========================================================================= */
+function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
+
+function gaussianRandom(mean, stddev){
+  // Box-Muller transform
+  let u = 1 - Math.random();
+  let v = Math.random();
+  let z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  return z * stddev + mean;
+}
+
+function pentagramPath(radius){
+  const points = [];
+  for(let i=0;i<5;i++){
+    const angle = (-Math.PI/2) + i * (2*Math.PI/5);
+    points.push([Math.cos(angle)*radius, Math.sin(angle)*radius]);
+  }
+  // connect every other point to draw a 5-point star
+  const order = [0,2,4,1,3,0];
+  return 'M' + order.map(i=>points[i][0].toFixed(2)+','+points[i][1].toFixed(2)).join(' L') + ' Z';
+}
+
+/* =========================================================================
+   ICONOGRAPHY — simple line-art SVG fragments (stroke = currentColor)
+   All icons share a 0 0 100 100 viewBox
+   ========================================================================= */
+const ICON_VB = '0 0 100 100';
+function svgWrap(inner){ return `<svg viewBox="${ICON_VB}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`; }
+
+// ---- Suit symbols, centered at (0,0), roughly -10..10 in size ----
+const SUIT_SYMBOL = {
+  wands: `<line x1="0" y1="-10" x2="0" y2="10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M0,-10 q-4,-2 -6,-6 M0,-10 q4,-2 6,-6 M0,-3 q-3.4,-1.6 -5.4,-4.4 M0,-3 q3.4,-1.6 5.4,-4.4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
+  cups: `<path d="M-6,-8 L6,-8 L4.2,4 Q0,8.4 -4.2,4 Z" stroke="currentColor" stroke-width="2.1" fill="none" stroke-linejoin="round"/>
+         <line x1="0" y1="4.2" x2="0" y2="9.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+         <line x1="-4.4" y1="9.5" x2="4.4" y2="9.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
+  swords: `<line x1="0" y1="-10.5" x2="0" y2="8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+           <path d="M0,-10.5 L-2.4,-6.6 L2.4,-6.6 Z" fill="currentColor" stroke="none"/>
+           <line x1="-5.2" y1="-1.5" x2="5.2" y2="-1.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+           <path d="M0,8 q-3,2.2 -3,4.4 M0,8 q3,2.2 3,4.4" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/>`,
+  pentacles: `<circle cx="0" cy="0" r="9.6" stroke="currentColor" stroke-width="2.1" fill="none"/>
+              <path d="${pentagramPath(6.6)}" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/>`
+};
+
+const CROWN = {
+  page: `<path d="M-3.4,-1.5 L0,-8.5 L3.4,-1.5 Z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"/>`,
+  knight: `<path d="M-6,-1 Q-6,-9 0,-9.4 Q6,-9 6,-1 Z" stroke="currentColor" stroke-width="1.7" fill="none"/>
+           <line x1="0" y1="-9.4" x2="0" y2="-13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`,
+  queen: `<path d="M-6,-1.5 L-6,-6 L-3,-3 L0,-8.4 L3,-3 L6,-6 L6,-1.5 Z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/>
+          <circle cx="0" cy="-8.4" r="1.2" fill="currentColor"/>`,
+  king: `<path d="M-7,-1.5 L-7,-7 L-4,-3 L0,-9.4 L4,-3 L7,-7 L7,-1.5 Z" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/>
+         <circle cx="0" cy="-9.4" r="1.4" fill="currentColor"/><circle cx="-4" cy="-3" r="1.1" fill="currentColor"/><circle cx="4" cy="-3" r="1.1" fill="currentColor"/>`
+};
+
+function courtIcon(suitKey, courtKey){
+  return svgWrap(`
+    <g transform="translate(50,33)">${CROWN[courtKey]}</g>
+    <g transform="translate(50,64) scale(1.55)">${SUIT_SYMBOL[suitKey]}</g>
+  `);
+}
+
+function pipIcon(suitKey, count){
+  if(count === 1){
+    return svgWrap(`<g transform="translate(50,52) scale(2.3)">${SUIT_SYMBOL[suitKey]}</g>`);
+  }
+  const rows = Math.ceil(count/2);
+  const groups = [];
+  let placed = 0;
+  for(let r=0; r<rows; r++){
+    const itemsInRow = (r < rows-1) ? 2 : (count - 2*(rows-1));
+    const y = 16 + (r+1) * (68/(rows+1));
+    if(itemsInRow === 2){
+      groups.push(`<g transform="translate(35,${y}) scale(1.05)">${SUIT_SYMBOL[suitKey]}</g>`);
+      groups.push(`<g transform="translate(65,${y}) scale(1.05)">${SUIT_SYMBOL[suitKey]}</g>`);
+    } else {
+      groups.push(`<g transform="translate(50,${y}) scale(1.05)">${SUIT_SYMBOL[suitKey]}</g>`);
+    }
+    placed += itemsInRow;
+  }
+  return svgWrap(groups.join(''));
+}
+
+// ---- Major Arcana icons (hand-composed, simple line-art) ----
+const MAJOR_ICON = [
+/*0 Fool*/        svgWrap(`<circle cx="66" cy="26" r="9" stroke="currentColor" stroke-width="2.6" fill="none"/>
+                    <polyline points="18,74 34,60 50,72 66,52 82,68" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                    <circle cx="34" cy="60" r="2.4" fill="currentColor"/>`),
+/*1 Magician*/     svgWrap(`<path d="M30,55 C30,40 70,40 70,55 C70,70 30,70 30,55 Z" stroke="currentColor" stroke-width="2.6" fill="none"/>
+                    <line x1="24" y1="30" x2="76" y2="80" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`),
+/*2 High Priestess*/ svgWrap(`<line x1="26" y1="20" x2="26" y2="82" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                    <line x1="74" y1="20" x2="74" y2="82" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                    <path d="M40,50 a12,12 0 1 0 20,0 a9,9 0 1 1 -20,0" fill="currentColor" stroke="none"/>`),
+/*3 Empress*/      svgWrap(`<path d="${pentagramPath(20)}" transform="translate(50,38)" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linejoin="round"/>
+                    <path d="M20,78 Q50,64 80,78" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
+/*4 Emperor*/      svgWrap(`<rect x="32" y="38" width="36" height="36" stroke="currentColor" stroke-width="2.6" fill="none"/>
+                    <path d="M32,38 q-10,-4 -12,-14 M68,38 q10,-4 12,-14" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
+/*5 Hierophant*/   svgWrap(`<path d="M26,58 A24,24 0 0 1 74,58" stroke="currentColor" stroke-width="2.6" fill="none"/>
+                    <line x1="38" y1="58" x2="62" y2="82" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                    <line x1="62" y1="58" x2="38" y2="82" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                    <circle cx="38" cy="82" r="3.2" stroke="currentColor" stroke-width="2" fill="none"/>
+                    <circle cx="62" cy="82" r="3.2" stroke="currentColor" stroke-width="2" fill="none"/>`),
+/*6 Lovers*/       svgWrap(`<circle cx="40" cy="52" r="18" stroke="currentColor" stroke-width="2.4" fill="none"/>
+                    <circle cx="60" cy="52" r="18" stroke="currentColor" stroke-width="2.4" fill="none"/>
+                    <path d="M42,24 L50,14 L58,24 Z" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linejoin="round"/>`),
+/*7 Chariot*/      svgWrap(`<rect x="30" y="42" width="40" height="26" rx="3" stroke="currentColor" stroke-width="2.6" fill="none"/>
+                    <circle cx="36" cy="76" r="8" stroke="currentColor" stroke-width="2.2" fill="none"/>
+                    <circle cx="64" cy="76" r="8" stroke="currentColor" stroke-width="2.2" fill="none"/>
+                    <path d="${pentagramPath(7)}" transform="translate(50,26)" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>`),
+/*8 Strength*/     svgWrap(`<path d="M32,34 a10,10 0 1 0 19.5,4 a10,10 0 1 0 -19.5,-4" stroke="currentColor" stroke-width="2.4" fill="none"/>
+                    <path d="M22,72 Q50,86 78,72 Q66,64 50,68 Q34,64 22,72 Z" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linejoin="round"/>`),
+/*9 Hermit*/       svgWrap(`<circle cx="50" cy="30" r="8" stroke="currentColor" stroke-width="2.4" fill="none"/>
+                    <line x1="50" y1="38" x2="50" y2="82" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                    <line x1="50" y1="22" x2="50" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="38" y1="30" x2="30" y2="26" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    <line x1="62" y1="30" x2="70" y2="26" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`),
+/*10 Wheel*/       svgWrap(`<circle cx="50" cy="50" r="26" stroke="currentColor" stroke-width="2.6" fill="none"/>
+                    <circle cx="50" cy="50" r="4" fill="currentColor"/>
+                    <line x1="50" y1="24" x2="50" y2="76" stroke="currentColor" stroke-width="1.8"/>
+                    <line x1="24" y1="50" x2="76" y2="50" stroke="currentColor" stroke-width="1.8"/>
+                    <line x1="32" y1="32" x2="68" y2="68" stroke="currentColor" stroke-width="1.8"/>
+                    <line x1="68" y1="32" x2="32" y2="68" stroke="currentColor" stroke-width="1.8"/>`),
+/*11 Justice*/     svgWrap(`<line x1="50" y1="18" x2="50" y2="76" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                    <line x1="26" y1="34" x2="74" y2="34" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                    <path d="M26,34 L20,48 A8,6 0 0 0 32,48 Z" stroke="currentColor" stroke-width="1.8" fill="none"/>
+                    <path d="M74,34 L68,48 A8,6 0 0 0 80,48 Z" stroke="currentColor" stroke-width="1.8" fill="none"/>
+                    <line x1="42" y1="80" x2="58" y2="80" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),
+/*12 Hanged Man*/  svgWrap(`<line x1="24" y1="26" x2="76" y2="26" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                    <line x1="50" y1="26" x2="50" y2="46" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    <circle cx="50" cy="56" r="9" stroke="currentColor" stroke-width="2.4" fill="none"/>
+                    <path d="M50,65 L50,82 M50,72 L36,66 M50,72 L64,66" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/>`),
+/*13 Death*/       svgWrap(`<circle cx="50" cy="42" r="18" stroke="currentColor" stroke-width="2.4" fill="none"/>
+                    <circle cx="43" cy="40" r="2.6" fill="currentColor"/><circle cx="57" cy="40" r="2.6" fill="currentColor"/>
+                    <path d="M40,52 q2,4 4,0 q2,4 4,0 q2,4 4,0 q2,4 4,0 q2,4 4,0" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+                    <line x1="50" y1="60" x2="50" y2="80" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`),
+/*14 Temperance*/  svgWrap(`<path d="M24,36 L36,36 L34,54 Q30,58 26,54 Z" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linejoin="round"/>
+                    <path d="M64,46 L76,46 L74,64 Q70,68 66,64 Z" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linejoin="round"/>
+                    <path d="M34,42 Q50,52 66,52" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>
+                    <path d="M40,20 q6,-8 12,0 M48,20 q6,-8 12,0" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>`),
+/*15 Devil*/       svgWrap(`<path d="M36,44 L50,20 L64,44 Z" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linejoin="round"/>
+                    <circle cx="44" cy="38" r="2.4" fill="currentColor"/><circle cx="56" cy="38" r="2.4" fill="currentColor"/>
+                    <path d="M28,64 a6,6 0 1 0 12,0 a6,6 0 1 0 12,0 a6,6 0 1 0 12,0 a6,6 0 1 0 12,0" stroke="currentColor" stroke-width="1.8" fill="none"/>`),
+/*16 Tower*/       svgWrap(`<rect x="38" y="30" width="24" height="50" stroke="currentColor" stroke-width="2.4" fill="none"/>
+                    <path d="M30,18 L50,34 L38,40 L58,58" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                    <line x1="26" y1="30" x2="34" y2="22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    <line x1="74" y1="30" x2="66" y2="22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`),
+/*17 Star*/        svgWrap(`<path d="${pentagramPath(9)}" transform="translate(50,26) rotate(180)" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/>
+                    <circle cx="26" cy="60" r="2" fill="currentColor"/><circle cx="74" cy="56" r="2" fill="currentColor"/><circle cx="60" cy="46" r="1.6" fill="currentColor"/>
+                    <path d="M20,78 Q50,66 80,78" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/>`),
+/*18 Moon*/        svgWrap(`<path d="M56,20 a20,20 0 1 0 0,40 a15,15 0 1 1 0,-40" fill="currentColor" stroke="none"/>
+                    <path d="M20,78 Q35,66 50,78 T80,78" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+                    <rect x="18" y="62" width="8" height="16" stroke="currentColor" stroke-width="1.8" fill="none"/>
+                    <rect x="74" y="62" width="8" height="16" stroke="currentColor" stroke-width="1.8" fill="none"/>`),
+/*19 Sun*/         svgWrap(`<circle cx="50" cy="46" r="15" stroke="currentColor" stroke-width="2.6" fill="none"/>
+                    <g stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="50" y1="16" x2="50" y2="24"/><line x1="50" y1="68" x2="50" y2="76"/>
+                    <line x1="20" y1="46" x2="28" y2="46"/><line x1="72" y1="46" x2="80" y2="46"/>
+                    <line x1="29" y1="25" x2="35" y2="31"/><line x1="65" y1="61" x2="71" y2="67"/>
+                    <line x1="71" y1="25" x2="65" y2="31"/><line x1="35" y1="61" x2="29" y2="67"/>
+                    </g>
+                    <path d="M30,84 Q50,74 70,84" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>`),
+/*20 Judgement*/   svgWrap(`<path d="M40,26 L60,26 L66,42 L34,42 Z" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linejoin="round"/>
+                    <g stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                    <line x1="30" y1="24" x2="20" y2="18"/><line x1="70" y1="24" x2="80" y2="18"/><line x1="50" y1="18" x2="50" y2="10"/>
+                    </g>
+                    <rect x="38" y="52" width="24" height="30" stroke="currentColor" stroke-width="2.2" fill="none"/>
+                    <line x1="50" y1="56" x2="50" y2="78" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),
+/*21 World*/       svgWrap(`<ellipse cx="50" cy="50" rx="26" ry="34" stroke="currentColor" stroke-width="2.4" fill="none"/>
+                    <path d="${pentagramPath(9)}" transform="translate(50,50)" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>
+                    <circle cx="50" cy="14" r="2" fill="currentColor"/><circle cx="50" cy="86" r="2" fill="currentColor"/>
+                    <circle cx="24" cy="50" r="2" fill="currentColor"/><circle cx="76" cy="50" r="2" fill="currentColor"/>`)
+];
+
+const MAJOR_NAMES = [
+  'The Fool','The Magician','The High Priestess','The Empress','The Emperor','The Hierophant',
+  'The Lovers','The Chariot','Strength','The Hermit','Wheel of Fortune','Justice',
+  'The Hanged Man','Death','Temperance','The Devil','The Tower','The Star',
+  'The Moon','The Sun','Judgement','The World'
+];
+
+const MAJOR_MEANINGS = [
+  ['New beginnings, spontaneity, and a leap of faith into the unknown.', 'Recklessness, hesitation, or a risk taken without thought.'],
+  ['Willpower, resourcefulness, and the power to turn intention into action.', 'Manipulation, untapped talent, or scattered focus.'],
+  ['Intuition, hidden knowledge, and quiet inner wisdom.', "Secrets withheld or a disconnect from one's inner voice."],
+  ['Abundance, nurturing, and creative growth.', 'Creative block or smothering overprotection.'],
+  ['Structure, authority, and disciplined leadership.', 'Rigidity, control issues, or a loss of authority.'],
+  ['Tradition, shared belief, and guided learning.', 'Breaking from convention or questioning established rules.'],
+  ['Connection, aligned values, and meaningful choice.', 'Disharmony, misaligned values, or an avoided choice.'],
+  ['Willful drive, determination, and victory through focus.', 'Lack of direction, momentum stalled by inner conflict.'],
+  ['Quiet courage, compassion, and mastery through patience.', 'Self-doubt, or force used where gentleness was needed.'],
+  ['Introspection, solitude, and inner guidance.', 'Isolation, or withdrawal that has gone too far.'],
+  ['Cycles, fate, and a turning point.', 'Resistance to change, or an unlucky turn.'],
+  ['Fairness, truth, and cause meeting effect.', 'Bias, dishonesty, or an unresolved imbalance.'],
+  ['Surrender, new perspective, and a productive pause.', 'Stalling, resistance, or needless sacrifice.'],
+  ['Transformation, release, and the end that enables a beginning.', 'Resistance to change, or a transition left incomplete.'],
+  ['Balance, patience, and the art of blending opposites.', 'Excess, imbalance, or discord between competing needs.'],
+  ['Attachment, temptation, and the chains we choose.', 'Breaking free from a limiting pattern or dependency.'],
+  ['Sudden upheaval that clears the way for truth.', 'Averted disaster, or change resisted until it cannot be.'],
+  ['Hope, healing, and quiet renewal.', 'Discouragement, or a temporary loss of faith.'],
+  ['Uncertainty, intuition, and the unconscious mind.', 'Confusion clearing, or hidden fears surfacing.'],
+  ['Joy, vitality, and open success.', 'Clouded optimism, or delayed celebration.'],
+  ['Reckoning, awakening, and a call to rise.', 'Self-doubt, or resistance to a needed reckoning.'],
+  ['Completion, wholeness, and a cycle fulfilled.', 'Unfinished business, or a delayed sense of closure.']
+];
+
+/* ---- Minor Arcana templated meanings (suit domain × rank numerology) ---- */
+const SUITS = [
+  { key:'wands',     label:'Wands',     domainUp:'ambition, creativity, and bold action',      domainRev:'stalled momentum and scattered energy' },
+  { key:'cups',      label:'Cups',      domainUp:'emotion, connection, and intuition',          domainRev:'emotional imbalance and quiet withdrawal' },
+  { key:'swords',    label:'Swords',    domainUp:'thought, conflict, and hard truth',           domainRev:'confusion and unresolved tension' },
+  { key:'pentacles', label:'Pentacles', domainUp:'resources, work, and the material world',     domainRev:'insecurity and mismanaged resources' }
+];
+
+const RANKS = [
+  { label:'Ace',   up:'a fresh spark and pure potential',                 rev:'a false start or a missed opportunity' },
+  { label:'Two',   up:'balance, choice, and partnership',                 rev:'indecision or imbalance' },
+  { label:'Three', up:'growth achieved through collaboration',            rev:'misalignment or delay in a shared effort' },
+  { label:'Four',  up:'stability and a moment to consolidate',            rev:'stagnation or overly rigid control' },
+  { label:'Five',  up:'conflict, challenge, and necessary change',        rev:'lingering discord finally easing' },
+  { label:'Six',   up:'harmony restored and generosity shared',           rev:'an imbalance of give and take' },
+  { label:'Seven', up:'reflection, strategy, and inner assessment',       rev:'self-deception or a lack of direction' },
+  { label:'Eight', up:'mastery in motion and focused progress',           rev:'restriction or scattered effort' },
+  { label:'Nine',  up:'nearing fulfillment through hard-won experience',  rev:'anxiety or overextension near the finish' },
+  { label:'Ten',   up:'culmination, completion, and full expression',     rev:'a burden, or an ending that lingers too long' }
+];
+
+const COURTS = [
+  { key:'page',   label:'Page',   up:'a curious student and eager messenger',   rev:'immaturity or unwelcome news' },
+  { key:'knight', label:'Knight', up:'bold pursuit and single-minded drive',    rev:'recklessness or a mission stalled' },
+  { key:'queen',  label:'Queen',  up:'nurturing mastery and intuitive command', rev:'insecurity hidden behind control' },
+  { key:'king',   label:'King',   up:'authoritative mastery and steady leadership', rev:'domineering or misused authority' }
+];
+
+function capitalize(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+
+/* =========================================================================
+   BUILD THE FULL 78-CARD DECK DEFINITION (static, built once)
+   ========================================================================= */
+function buildDeckDefinitions(){
+  const cards = [];
+
+  MAJOR_NAMES.forEach((name, i)=>{
+    cards.push({
+      id: `major-${i}`,
+      name,
+      arcana: 'major',
+      suit: null,
+      iconSvg: MAJOR_ICON[i],
+      meaningUp: MAJOR_MEANINGS[i][0],
+      meaningRev: MAJOR_MEANINGS[i][1]
+    });
+  });
+
+  SUITS.forEach(suit=>{
+    RANKS.forEach((rank, idx)=>{
+      const n = idx + 1;
+      cards.push({
+        id: `minor-${suit.key}-${n}`,
+        name: `${rank.label} of ${suit.label}`,
+        arcana: 'minor',
+        suit: suit.key,
+        iconSvg: pipIcon(suit.key, n),
+        meaningUp: `${capitalize(rank.up)}, expressed through ${suit.domainUp}.`,
+        meaningRev: `${capitalize(rank.rev)}, tangled in ${suit.domainRev}.`
+      });
+    });
+    COURTS.forEach(court=>{
+      cards.push({
+        id: `minor-${suit.key}-${court.key}`,
+        name: `${court.label} of ${suit.label}`,
+        arcana: 'minor',
+        suit: suit.key,
+        iconSvg: courtIcon(suit.key, court.key),
+        meaningUp: `${capitalize(court.up)}, expressed through ${suit.domainUp}.`,
+        meaningRev: `${capitalize(court.rev)}, tangled in ${suit.domainRev}.`
+      });
+    });
+  });
+
+  return cards;
+}
+
+const ALL_CARDS = buildDeckDefinitions();
+const CARD_MAP = {};
+ALL_CARDS.forEach(c => CARD_MAP[c.id] = c);
+const ALL_CARD_IDS = ALL_CARDS.map(c => c.id);
+const DECK_TOTAL = ALL_CARD_IDS.length;
+
+const BACK_EMBLEM_SVG = svgWrap(`
+  <circle cx="50" cy="50" r="30" stroke="currentColor" stroke-width="1.6" fill="none"/>
+  <circle cx="50" cy="50" r="22" stroke="currentColor" stroke-width="1.2" fill="none"/>
+  <path d="${pentagramPath(20)}" transform="translate(50,50)" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linejoin="round"/>
+`);
+
+/* =========================================================================
+   HUMAN-STYLE RIFFLE SHUFFLE
+   1. cut the deck at a normally-distributed point
+   2. take one part, cut it again, merge one half back into the main pile
+   3. repeat on the remaining half until fewer than 5 cards remain
+   4. merge what's left back in
+   5. repeat the whole process 2-5 times
+   ========================================================================= */
+function cutDeck(deck){
+  const len = deck.length;
+  let cut = Math.round(gaussianRandom(len/2, Math.max(len/8, 1)));
+  cut = clamp(cut, 1, len - 1);
+  return [deck.slice(0, cut), deck.slice(cut)];
+}
+
+// Interleaves two piles in small random clumps to mimic an imperfect human riffle
+function riffleInterleave(pileA, pileB){
+  const result = [];
+  const a = pileA.slice();
+  const b = pileB.slice();
+  while(a.length || b.length){
+    const totalA = a.length, totalB = b.length;
+    const takeFromA = Math.random() < (totalA / (totalA + totalB || 1));
+    const clump = CONFIG.shuffle.riffleMinClump +
+      Math.floor(Math.random() * (CONFIG.shuffle.riffleMaxClump - CONFIG.shuffle.riffleMinClump + 1));
+    if(takeFromA && a.length){
+      for(let i=0;i<clump && a.length;i++) result.push(a.shift());
+    } else if(b.length){
+      for(let i=0;i<clump && b.length;i++) result.push(b.shift());
+    } else if(a.length){
+      for(let i=0;i<clump && a.length;i++) result.push(a.shift());
+    }
+  }
+  return result;
+}
+
+function shuffleOnce(deck){
+  const [mainPileInit, takenInit] = cutDeck(deck);
+  let mainPile = mainPileInit;
+  let working = takenInit;
+  while(working.length >= 5){
+    const [subA, subB] = cutDeck(working);
+    let chosen, remaining;
+    if(Math.random() < 0.5){ chosen = subA; remaining = subB; }
+    else { chosen = subB; remaining = subA; }
+    mainPile = riffleInterleave(mainPile, chosen);
+    working = remaining;
+  }
+  mainPile = riffleInterleave(mainPile, working);
+  return mainPile;
+}
+
+function shuffleDeckArray(deck){
+  const n = clamp(
+    Math.round(gaussianRandom((CONFIG.shuffle.repeatsMin + CONFIG.shuffle.repeatsMax)/2, 0.9)),
+    CONFIG.shuffle.repeatsMin, CONFIG.shuffle.repeatsMax
+  );
+  let result = deck.slice();
+  for(let i=0;i<n;i++) result = shuffleOnce(result);
+  return result;
+}
+
+/* =========================================================================
+   AUDIO ENGINE — small procedural sound effects via Web Audio (no assets)
+   ========================================================================= */
+const AudioEngine = (function(){
+  let ctx = null;
+
+  function ensureCtx(){
+    if(!ctx){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return null;
+      ctx = new AC();
+    }
+    if(ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  function noiseBuffer(duration){
+    const c = ensureCtx();
+    if(!c) return null;
+    const n = Math.max(1, Math.floor(c.sampleRate * duration));
+    const buf = c.createBuffer(1, n, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i=0;i<n;i++) data[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  function playNoiseBurst({ duration=0.08, filterType='bandpass', freq=3000, q=1, gain=0.3, attack=0.005, delay=0 } = {}){
+    const c = ensureCtx();
+    if(!c) return;
+    const src = c.createBufferSource();
+    const buf = noiseBuffer(duration);
+    if(!buf) return;
+    src.buffer = buf;
+    const filter = c.createBiquadFilter();
+    filter.type = filterType; filter.frequency.value = freq; filter.Q.value = q;
+    const g = c.createGain();
+    const start = c.currentTime + delay;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(gain * CONFIG.audio.masterVolume, start + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    src.connect(filter).connect(g).connect(c.destination);
+    src.start(start);
+    src.stop(start + duration + 0.03);
+  }
+
+  function playShuffle(){
+    const flicks = 8;
+    for(let i=0;i<flicks;i++){
+      playNoiseBurst({
+        duration: 0.05 + Math.random()*0.035,
+        freq: 2000 + Math.random()*1800,
+        q: 0.7, gain: 0.34,
+        delay: i * (CONFIG.shuffle.durationMs/1000/flicks) + Math.random()*0.008
+      });
+    }
+  }
+  function playDraw(){ playNoiseBurst({ duration:0.17, filterType:'lowpass', freq:2400, q:0.5, gain:0.26, attack:0.012 }); }
+  function playFlip(){ playNoiseBurst({ duration:0.055, filterType:'highpass', freq:1600, q:0.6, gain:0.3, attack:0.002 }); }
+  function playPlace(){ playNoiseBurst({ duration:0.06, filterType:'lowpass', freq:800, q:0.6, gain:0.16, attack:0.004 }); }
+
+  return { ensureCtx, playShuffle, playDraw, playFlip, playPlace };
+})();
+
+/* =========================================================================
+   DOM REFERENCES
+   ========================================================================= */
+const tabletopEl   = document.getElementById('tabletop');
+const deckPileEl   = document.getElementById('deckPile');
+const deckTopEl    = document.getElementById('deckTop');
+const deckCountEl  = document.getElementById('deckCount');
+const tooltipEl    = document.getElementById('tooltip');
+const toastEl      = document.getElementById('toast');
+const drawFiveBtn  = document.getElementById('drawFiveBtn');
+const recallBtn    = document.getElementById('recallBtn');
+const settingsBtn  = document.getElementById('settingsBtn');
+const settingsPanel= document.getElementById('settingsPanel');
+const backImageInput = document.getElementById('backImageInput');
+const resetBackBtn = document.getElementById('resetBackBtn');
+
+deckTopEl.innerHTML = `<div class="back-emblem">${BACK_EMBLEM_SVG}</div>`;
+
+/* =========================================================================
+   APPLICATION STATE
+   ========================================================================= */
+let deckOrder = shuffleDeckArray(ALL_CARD_IDS.slice()); // top of deck = index 0
+const tableCards = new Map(); // cardId -> { x, y, faceUp, reversed, z, el }
+let zCounter = 10;
+
+/* =========================================================================
+   RENDERING HELPERS
+   ========================================================================= */
+function renderDeckPile(){
+  deckCountEl.textContent = deckOrder.length;
+  drawFiveBtn.disabled = deckOrder.length < CONFIG.spread.count;
+  deckPileEl.style.visibility = deckOrder.length === 0 ? 'hidden' : 'visible';
+}
+
+function createCardElement(cardId){
+  const data = CARD_MAP[cardId];
+  const wrapper = document.createElement('div');
+  wrapper.className = 'card-wrapper';
+  wrapper.dataset.cardId = cardId;
+
+  const footer = data.arcana === 'minor'
+    ? `<span class="suit-chip ${data.suit}"></span><span class="card-footer-label">${data.suit}</span>`
+    : `<span class="card-footer-label">major arcana</span>`;
+
+  wrapper.innerHTML = `
+    <div class="card-flip">
+      <div class="card-face card-front" data-arcana="${data.arcana}">
+        <div class="card-name">${data.name}</div>
+        <div class="card-art">${data.iconSvg}</div>
+        <div class="card-footer">${footer}</div>
+      </div>
+      <div class="card-face card-back">
+        <div class="back-emblem">${BACK_EMBLEM_SVG}</div>
+      </div>
+    </div>`;
+
+  if(CONFIG.cardBackImageUrl){
+    wrapper.querySelector('.card-back').style.backgroundImage = `url(${CONFIG.cardBackImageUrl})`;
+  }
+  return wrapper;
+}
+
+function updateCardTransform(state, opts){
+  opts = opts || {};
+  const tiltX = opts.tiltX || 0;
+  const tiltY = opts.tiltY || 0;
+  const scale = opts.scale || 1;
+  const lift  = opts.lift || 0;
+
+  const left = state.x - CONFIG.card.width/2;
+  const top  = state.y - CONFIG.card.height/2 - lift;
+  const rotZ = state.reversed ? 180 : 0;
+
+  state.el.style.transform =
+    `translate(${left}px, ${top}px) scale(${scale}) rotateZ(${rotZ}deg) rotateX(${tiltX}deg) rotateY(${tiltY}deg)`;
+  state.el.style.zIndex = state.z;
+  state.el.classList.toggle('is-reversed', state.reversed);
+
+  const flipInner = state.el.querySelector('.card-flip');
+  flipInner.style.transform = `rotateY(${state.faceUp ? 0 : 180}deg)`;
+}
+
+/* =========================================================================
+   TOOLTIP
+   ========================================================================= */
+function showTooltip(cardId, evt){
+  tooltipEl.dataset.cardId = cardId;
+  refreshTooltipContent(cardId);
+  tooltipEl.classList.add('visible');
+  positionTooltip(evt);
+}
+function refreshTooltipContent(cardId){
+  const data = CARD_MAP[cardId];
+  const state = tableCards.get(cardId);
+  if(!data || !state) return;
+  tooltipEl.innerHTML = `
+    <div class="tooltip-title">${data.name}</div>
+    <div class="tooltip-row ${!state.reversed ? 'active' : ''}"><span class="tt-label">Upright</span>${data.meaningUp}</div>
+    <div class="tooltip-row ${state.reversed ? 'active' : ''}"><span class="tt-label">Reversed</span>${data.meaningRev}</div>`;
+}
+function positionTooltip(evt){
+  const pad = 18;
+  let x = evt.clientX + pad;
+  let y = evt.clientY + pad;
+  const tw = tooltipEl.offsetWidth || 260;
+  const th = tooltipEl.offsetHeight || 90;
+  if(x + tw > window.innerWidth - 10) x = evt.clientX - tw - pad;
+  if(y + th > window.innerHeight - 10) y = evt.clientY - th - pad;
+  tooltipEl.style.left = x + 'px';
+  tooltipEl.style.top = y + 'px';
+}
+function hideTooltip(){
+  tooltipEl.classList.remove('visible');
+  tooltipEl.dataset.cardId = '';
+}
+
+/* =========================================================================
+   TOAST
+   ========================================================================= */
+let toastTimer = null;
+function showToast(message){
+  toastEl.textContent = message;
+  toastEl.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=> toastEl.classList.remove('visible'), 2200);
+}
+
+/* =========================================================================
+   CARD INTERACTIONS: move-drag, double-click reorient, right-click flip,
+   hover tilt + tooltip
+   ========================================================================= */
+function attachCardInteractions(el, cardId){
+  el.addEventListener('pointerdown', (e)=>{
+    if(e.button !== 0) return;
+    e.stopPropagation();
+    const state = tableCards.get(cardId);
+    state.z = ++zCounter;
+    el.style.zIndex = state.z;
+
+    const rect = tabletopEl.getBoundingClientRect();
+    const startX = e.clientX, startY = e.clientY;
+    const origX = state.x, origY = state.y;
+    let moved = false;
+    el.style.transition = 'none';
+
+    function onMove(ev){
+      const dx = ev.clientX - startX, dy = ev.clientY - startY;
+      if(!moved && Math.hypot(dx,dy) > CONFIG.drag.thresholdPx) moved = true;
+      if(moved){
+        state.x = clamp(origX + dx, CONFIG.card.width/2, rect.width - CONFIG.card.width/2);
+        state.y = clamp(origY + dy, CONFIG.card.height/2, rect.height - CONFIG.card.height/2);
+        updateCardTransform(state, { scale: CONFIG.hover.hoverScale, lift: CONFIG.hover.liftPx/2 });
+        if(state.faceUp) positionTooltip(ev);
+      }
+    }
+    function onUp(){
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      el.style.transition = '';
+      if(moved) AudioEngine.playPlace();
+      updateCardTransform(state);
+    }
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+  });
+
+  el.addEventListener('dblclick', (e)=>{
+    e.stopPropagation();
+    const state = tableCards.get(cardId);
+    state.reversed = !state.reversed;
+    updateCardTransform(state);
+    AudioEngine.playFlip();
+    if(tooltipEl.dataset.cardId === cardId) refreshTooltipContent(cardId);
+  });
+
+  el.addEventListener('contextmenu', (e)=>{
+    e.preventDefault();
+    e.stopPropagation();
+    const state = tableCards.get(cardId);
+    state.faceUp = !state.faceUp;
+    updateCardTransform(state);
+    AudioEngine.playFlip();
+    if(state.faceUp){ showTooltip(cardId, e); } else { hideTooltip(); }
+  });
+
+  el.addEventListener('pointerenter', (e)=>{
+    const state = tableCards.get(cardId);
+    if(state.faceUp) showTooltip(cardId, e);
+  });
+
+  el.addEventListener('pointermove', (e)=>{
+    const state = tableCards.get(cardId);
+    const rect = el.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width - 0.5;
+    const relY = (e.clientY - rect.top) / rect.height - 0.5;
+    const tiltY = relX * CONFIG.hover.maxTiltDeg;
+    const tiltX = -relY * CONFIG.hover.maxTiltDeg;
+    updateCardTransform(state, { tiltX, tiltY, scale: CONFIG.hover.hoverScale, lift: CONFIG.hover.liftPx });
+    if(state.faceUp) positionTooltip(e);
+  });
+
+  el.addEventListener('pointerleave', ()=>{
+    const state = tableCards.get(cardId);
+    updateCardTransform(state);
+    hideTooltip();
+  });
+}
+
+function placeCardOnTable(cardId, x, y, faceUp, reversed){
+  const el = createCardElement(cardId);
+  el.style.transition = 'none';
+  const state = { x, y, faceUp, reversed, z: ++zCounter, el };
+  tabletopEl.appendChild(el);
+  tableCards.set(cardId, state);
+  updateCardTransform(state);
+  requestAnimationFrame(()=>{ el.style.transition = ''; });
+  attachCardInteractions(el, cardId);
+  return state;
+}
+
+/* =========================================================================
+   DECK INTERACTIONS: drag-to-draw a single card
+   ========================================================================= */
+deckPileEl.addEventListener('pointerdown', (e)=>{
+  if(e.button !== 0) return;
+  if(deckOrder.length === 0){ showToast('The deck is empty — Recall to reshuffle.'); return; }
+  AudioEngine.ensureCtx();
+
+  const startX = e.clientX, startY = e.clientY;
+  let dragging = false;
+  let dragState = null;
+
+  function onMove(ev){
+    const dx = ev.clientX - startX, dy = ev.clientY - startY;
+    const rect = tabletopEl.getBoundingClientRect();
+
+    if(!dragging && Math.hypot(dx,dy) > CONFIG.drag.thresholdPx){
+      dragging = true;
+      const cardId = deckOrder.shift();
+      renderDeckPile();
+      const reversed = Math.random() < CONFIG.reversedChance;
+      dragState = { cardId, state: placeCardOnTable(
+        cardId,
+        clamp(ev.clientX - rect.left, CONFIG.card.width/2, rect.width - CONFIG.card.width/2),
+        clamp(ev.clientY - rect.top, CONFIG.card.height/2, rect.height - CONFIG.card.height/2),
+        false, reversed
+      )};
+      dragState.state.el.style.transition = 'none';
+      updateCardTransform(dragState.state, { scale: CONFIG.hover.hoverScale });
+      AudioEngine.playDraw();
+    }
+    if(dragging){
+      dragState.state.x = clamp(ev.clientX - rect.left, CONFIG.card.width/2, rect.width - CONFIG.card.width/2);
+      dragState.state.y = clamp(ev.clientY - rect.top, CONFIG.card.height/2, rect.height - CONFIG.card.height/2);
+      updateCardTransform(dragState.state, { scale: CONFIG.hover.hoverScale });
+    }
+  }
+
+  function onUp(ev){
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+
+    if(!dragging){
+      // plain click on the deck: draw a card just beside the pile
+      if(deckOrder.length === 0) return;
+      const cardId = deckOrder.shift();
+      renderDeckPile();
+      const rect = tabletopEl.getBoundingClientRect();
+      const deckRect = deckPileEl.getBoundingClientRect();
+      const reversed = Math.random() < CONFIG.reversedChance;
+      placeCardOnTable(
+        cardId,
+        deckRect.left - rect.left + deckRect.width + 90,
+        deckRect.top - rect.top + deckRect.height/2,
+        true, reversed
+      );
+      AudioEngine.playDraw();
+    } else {
+      dragState.state.el.style.transition = '';
+      updateCardTransform(dragState.state);
+      AudioEngine.playPlace();
+    }
+  }
+
+  document.addEventListener('pointermove', onMove);
+  document.addEventListener('pointerup', onUp);
+});
+
+/* =========================================================================
+   DRAW 5 — five-card spread, dealt face down
+   ========================================================================= */
+function drawFive(){
+  if(deckOrder.length < CONFIG.spread.count){
+    showToast(`Need at least ${CONFIG.spread.count} cards — Recall to reshuffle.`);
+    return;
+  }
+  AudioEngine.ensureCtx();
+  const rect = tabletopEl.getBoundingClientRect();
+  const centerX = rect.width/2, centerY = rect.height/2;
+  const gap = CONFIG.spread.gapPx;
+  const startX = centerX - gap * (CONFIG.spread.count - 1) / 2;
+  const deckRect = deckPileEl.getBoundingClientRect();
+  const deckX = deckRect.left - rect.left + deckRect.width/2;
+  const deckY = deckRect.top - rect.top + deckRect.height/2;
+
+  for(let i=0;i<CONFIG.spread.count;i++){
+    setTimeout(()=>{
+      if(deckOrder.length === 0) return;
+      const cardId = deckOrder.shift();
+      renderDeckPile();
+      const reversed = Math.random() < CONFIG.reversedChance;
+      const state = placeCardOnTable(cardId, deckX, deckY, false, reversed);
+      requestAnimationFrame(()=>{
+        state.x = startX + i * gap;
+        state.y = centerY;
+        updateCardTransform(state);
+      });
+      AudioEngine.playDraw();
+    }, i * 150);
+  }
+}
+
+/* =========================================================================
+   RECALL — animate every table card back to the deck, then shuffle
+   ========================================================================= */
+function recallCards(){
+  if(tableCards.size === 0){
+    showToast('Nothing to recall.');
+    return;
+  }
+  AudioEngine.ensureCtx();
+  const rect = tabletopEl.getBoundingClientRect();
+  const deckRect = deckPileEl.getBoundingClientRect();
+  const deckX = deckRect.left - rect.left + deckRect.width/2;
+  const deckY = deckRect.top - rect.top + deckRect.height/2;
+
+  const ids = [...tableCards.keys()];
+  ids.forEach(id=>{
+    const state = tableCards.get(id);
+    state.faceUp = false;
+    state.x = deckX; state.y = deckY;
+    updateCardTransform(state, { scale: 0.75 });
+  });
+
+  setTimeout(()=>{
+    ids.forEach(id=>{
+      const state = tableCards.get(id);
+      if(state.el && state.el.parentNode) state.el.parentNode.removeChild(state.el);
+    });
+    tableCards.clear();
+    deckOrder = ALL_CARD_IDS.slice();
+    performShuffleAnimation();
+  }, 360);
+}
+
+function performShuffleAnimation(){
+  deckPileEl.classList.add('shuffling');
+  AudioEngine.playShuffle();
+  deckOrder = shuffleDeckArray(deckOrder);
+  setTimeout(()=>{
+    deckPileEl.classList.remove('shuffling');
+    renderDeckPile();
+  }, CONFIG.shuffle.durationMs);
+}
+
+/* =========================================================================
+   SETTINGS — custom card back image
+   ========================================================================= */
+function applyCardBackToAll(){
+  document.querySelectorAll('.card-back').forEach(elBack=>{
+    elBack.style.backgroundImage = CONFIG.cardBackImageUrl ? `url(${CONFIG.cardBackImageUrl})` : '';
+  });
+  document.documentElement.style.setProperty(
+    '--custom-back-image',
+    CONFIG.cardBackImageUrl ? `url(${CONFIG.cardBackImageUrl})` : 'none'
+  );
+}
+
+backImageInput.addEventListener('change', (e)=>{
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    CONFIG.cardBackImageUrl = reader.result;
+    applyCardBackToAll();
+    showToast('Custom card back applied.');
+  };
+  reader.readAsDataURL(file);
+});
+
+resetBackBtn.addEventListener('click', ()=>{
+  CONFIG.cardBackImageUrl = null;
+  backImageInput.value = '';
+  applyCardBackToAll();
+  showToast('Card back reset to default.');
+});
+
+settingsBtn.addEventListener('click', ()=>{
+  settingsPanel.classList.toggle('open');
+});
+document.addEventListener('pointerdown', (e)=>{
+  if(settingsPanel.classList.contains('open') &&
+     !settingsPanel.contains(e.target) && e.target !== settingsBtn){
+    settingsPanel.classList.remove('open');
+  }
+});
+
+/* =========================================================================
+   BUTTONS + KEYBINDS
+   ========================================================================= */
+drawFiveBtn.addEventListener('click', drawFive);
+recallBtn.addEventListener('click', recallCards);
+
+document.addEventListener('keydown', (e)=>{
+  if(e.code === CONFIG.keybinds.drawFive) drawFive();
+  if(e.code === CONFIG.keybinds.recall) recallCards();
+});
+
+// Unlock audio on first user gesture (browser autoplay policy)
+document.addEventListener('pointerdown', ()=> AudioEngine.ensureCtx(), { once:true });
+
+/* =========================================================================
+   INIT
+   ========================================================================= */
+renderDeckPile();
+
+})();
+</script>
+</body>
+</html>

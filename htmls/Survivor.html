@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voidbreak — Bullet Hell Survival</title>
+<style>
+  :root{
+    --bg: #0b0d12;
+    --panel: #181b22;
+    --panel-hi: #2a3140;
+    --border: #33394a;
+    --border-hi: #7fa8c9;
+    --text: #dfe6ee;
+    --text-dim: #8b93a3;
+    --accent: #5fa8d9;
+    --accent-dim: #3a5a78;
+  }
+  html, body{
+    margin:0; padding:0; width:100%; height:100%;
+    background: var(--bg);
+    overflow:hidden;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    user-select:none;
+  }
+  #game{
+    display:block;
+    width:100vw; height:100vh;
+    background: var(--bg);
+    cursor: crosshair;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<script>
+'use strict';
+
+/* =========================================================================
+   CONFIG
+   Central tunable constants. Change balance here without touching logic.
+   ========================================================================= */
+const CONFIG = {
+  CANVAS_BG: '#0b0d12',
+
+  PLAYER_RADIUS: 15,
+  PLAYER_BASE_SPEED: 260,          // px/s at moveSpeed stat = 1
+  PLAYER_DASH_SPEED: 900,
+  PLAYER_DASH_DURATION: 0.18,
+  PLAYER_DASH_COOLDOWN: 1.4,
+  PLAYER_ARMOR_REGEN_DELAY: 10,    // seconds without damage before armor regens
+  PLAYER_ARMOR_REGEN_RATE: 6,      // armor points per second while regenerating
+
+  PROJECTILE_SPEED: 760,
+  PROJECTILE_RADIUS: 4,
+  PROJECTILE_LIFETIME: 1.4,
+
+  ENEMY_PROJECTILE_SPEED: 260,
+  ENEMY_PROJECTILE_RADIUS: 5,
+  ENEMY_PROJECTILE_LIFETIME: 3,
+
+  ENEMY_CONTACT_PAD: 4,            // extra px added to contact-range checks
+  ENEMY_SPAWN_PAD: 40,             // how far off-screen enemies spawn
+
+  COLLECT_BASE_RANGE: 26,          // px, scaled by player.itemCollectRange
+  COLLECTIBLE_LIFETIME: 7,         // seconds before it starts blinking
+  COLLECTIBLE_BLINK: 3,            // seconds spent blinking before despawn
+  HEALTH_DROP_CHANCE: 0.10,
+  HEALTH_ORB_HEAL_PCT: 0.05,       // heals 5% of max health
+
+  MORTAR_STRIKE_RADIUS: 95,
+  MORTAR_STRIKE_WARNING: 2.0,      // seconds of telegraph before it hits
+
+  WAVE_BASE_ENEMIES: 5,
+  WAVE_ENEMY_GROWTH: 8,            // additional enemies per wave number
+};
+
+/* =========================================================================
+   UTILITIES
+   Small stateless math / helper functions shared across modules.
+   ========================================================================= */
+const Utils = {
+  dist(a, b){ return Math.hypot(a.x - b.x, a.y - b.y); },
+  clamp(v, min, max){ return Math.max(min, Math.min(max, v)); },
+  lerp(a, b, t){ return a + (b - a) * t; },
+  randRange(min, max){ return min + Math.random() * (max - min); },
+  randInt(min, max){ return Math.floor(Utils.randRange(min, max + 1)); },
+
+  /** Weighted random pick. pairs = [[value, weight], ...] */
+  weightedPick(pairs){
+    const total = pairs.reduce((sum, p) => sum + p[1], 0);
+    let r = Math.random() * total;
+    for(const [value, weight] of pairs){
+      if(r < weight) return value;
+      r -= weight;
+    }
+    return pairs[0][0];
+  },
+
+  /** Builds a rounded-rectangle path. Caller performs fill()/stroke(). */
+  roundRect(ctx, x, y, w, h, r){
+    ctx.beginPath();
+    if(w <= 0 || h <= 0) return;
+    r = Math.min(r, w / 2, h / 2);
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  },
+
+  hexToRgb(hex){
+    const h = hex.replace('#', '');
+    return {
+      r: parseInt(h.substring(0, 2), 16),
+      g: parseInt(h.substring(2, 4), 16),
+      b: parseInt(h.substring(4, 6), 16),
+    };
+  },
+
+  lerpColor(hex1, hex2, t){
+    const a = Utils.hexToRgb(hex1), b = Utils.hexToRgb(hex2);
+    const r = Math.round(Utils.lerp(a.r, b.r, t));
+    const g = Math.round(Utils.lerp(a.g, b.g, t));
+    const bl = Math.round(Utils.lerp(a.b, b.b, t));
+    return `rgb(${r},${g},${bl})`;
+  },
+};
+
+/* =========================================================================
+   INPUT MANAGER
+   Tracks keyboard + mouse state. Exposes both "held" and "just pressed"
+   (edge-triggered) queries so gameplay and UI navigation can share a
+   single source of truth.
+   ========================================================================= */
+class InputManager {
+  constructor(canvas){
+    this.canvas = canvas;
+    this.keys = new Set();
+    this.keysPressed = new Set();  // edge-triggered, cleared every frame
+    this.mouse = { x: 0, y: 0 };
+    this.mouseDown = false;
+    this.mousePressed = false;     // edge-triggered
+    this._bind();
+  }
+
+  _bind(){
+    window.addEventListener('keydown', (e) => {
+      if(!this.keys.has(e.code)) this.keysPressed.add(e.code);
+      this.keys.add(e.code);
+      const navKeys = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'];
+      if(navKeys.includes(e.code)) e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+
+    this.canvas.addEventListener('mousemove', (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      this.mouse.x = e.clientX - rect.left;
+      this.mouse.y = e.clientY - rect.top;
+    });
+    this.canvas.addEventListener('mousedown', (e) => {
+      if(e.button === 0){
+        if(!this.mouseDown) this.mousePressed = true;
+        this.mouseDown = true;
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if(e.button === 0) this.mouseDown = false;
+    });
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  isDown(...codes){ return codes.some((c) => this.keys.has(c)); }
+  wasPressed(...codes){ return codes.some((c) => this.keysPressed.has(c)); }
+
+  get confirmPressed(){ return this.mousePressed || this.wasPressed('Enter', 'KeyZ'); }
+  get shootHeld(){ return this.mouseDown || this.isDown('Enter', 'KeyZ'); }
+  get dashPressed(){ return this.wasPressed('Space', 'ShiftLeft', 'ShiftRight'); }
+
+  get moveUp(){ return this.isDown('KeyW', 'ArrowUp'); }
+  get moveDown(){ return this.isDown('KeyS', 'ArrowDown'); }
+  get moveLeft(){ return this.isDown('KeyA', 'ArrowLeft'); }
+  get moveRight(){ return this.isDown('KeyD', 'ArrowRight'); }
+
+  /** Call once per frame after update+render to clear edge-triggered state. */
+  endFrame(){
+    this.keysPressed.clear();
+    this.mousePressed = false;
+  }
+}
+
+/* =========================================================================
+   AUDIO MANAGER
+   All sound effects are synthesized at runtime via the Web Audio API, so
+   the game needs no external audio assets. Each public method plays one
+   named effect built from short oscillator / noise envelopes.
+   ========================================================================= */
+class AudioManager {
+  constructor(){
+    this.ctx = null;
+    this.master = null;
+    this.enabled = true;
+  }
+
+  _ensure(){
+    if(!this.ctx){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.35;
+      this.master.connect(this.ctx.destination);
+    }
+    if(this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  tone({ freq = 440, duration = 0.1, type = 'sine', volume = 0.25, freqEnd = null, delay = 0 } = {}){
+    if(!this.enabled) return;
+    this._ensure();
+    const t0 = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if(freqEnd !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(freqEnd, 1), t0 + duration);
+    gain.gain.setValueAtTime(volume, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+    osc.connect(gain); gain.connect(this.master);
+    osc.start(t0); osc.stop(t0 + duration + 0.02);
+  }
+
+  noise({ duration = 0.2, volume = 0.25, filterFreq = 1200, delay = 0 } = {}){
+    if(!this.enabled) return;
+    this._ensure();
+    const t0 = this.ctx.currentTime + delay;
+    const bufferSize = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for(let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = filterFreq;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(volume, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+    src.connect(filter); filter.connect(gain); gain.connect(this.master);
+    src.start(t0);
+  }
+
+  // ---- Named SFX --------------------------------------------------------
+  shoot(){ this.tone({ freq: 880, freqEnd: 440, duration: 0.06, type: 'square', volume: 0.10 }); }
+  hit(){ this.noise({ duration: 0.07, volume: 0.15, filterFreq: 2200 }); }
+  enemyDeath(){
+    this.tone({ freq: 220, freqEnd: 55, duration: 0.25, type: 'sawtooth', volume: 0.18 });
+    this.noise({ duration: 0.15, volume: 0.12, filterFreq: 800 });
+  }
+  playerHurt(){ this.tone({ freq: 150, freqEnd: 70, duration: 0.2, type: 'sawtooth', volume: 0.22 }); }
+  reloadStart(){ this.tone({ freq: 300, duration: 0.08, type: 'triangle', volume: 0.08 }); }
+  reloadDone(){ this.tone({ freq: 500, freqEnd: 720, duration: 0.12, type: 'triangle', volume: 0.14 }); }
+  dash(){ this.noise({ duration: 0.15, volume: 0.18, filterFreq: 3200 }); }
+  pickupMoney(){ this.tone({ freq: 660, freqEnd: 990, duration: 0.08, type: 'square', volume: 0.10 }); }
+  pickupHealth(){ this.tone({ freq: 440, freqEnd: 660, duration: 0.15, type: 'sine', volume: 0.14 }); }
+  uiMove(){ this.tone({ freq: 320, duration: 0.04, type: 'square', volume: 0.06 }); }
+  uiConfirm(){ this.tone({ freq: 500, freqEnd: 820, duration: 0.08, type: 'square', volume: 0.12 }); }
+  waveStart(){ this.tone({ freq: 180, freqEnd: 380, duration: 0.4, type: 'sawtooth', volume: 0.14 }); }
+  mortarWarn(){ this.tone({ freq: 120, duration: 0.3, type: 'square', volume: 0.14 }); }
+  disruptorShot(){ this.tone({ freq: 700, freqEnd: 400, duration: 0.1, type: 'sine', volume: 0.09 }); }
+  playerDeath(){ this.tone({ freq: 300, freqEnd: 40, duration: 0.8, type: 'sawtooth', volume: 0.2 }); }
+}
+
+/* =========================================================================
+   VISUAL EFFECTS (particles, floating text, screen shake, screen flash)
+   ========================================================================= */
+class Particle {
+  constructor(x, y, vx, vy, life, color, size){
+    this.pos = { x, y };
+    this.vel = { x: vx, y: vy };
+    this.life = life;
+    this.maxLife = life;
+    this.color = color;
+    this.size = size;
+  }
+  update(dt){
+    this.pos.x += this.vel.x * dt;
+    this.pos.y += this.vel.y * dt;
+    this.vel.x *= 0.9; this.vel.y *= 0.9;
+    this.life -= dt;
+  }
+  get dead(){ return this.life <= 0; }
+  draw(ctx){
+    const alpha = Utils.clamp(this.life / this.maxLife, 0, 1);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.pos.x, this.pos.y, this.size * alpha + 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+class VFXManager {
+  constructor(){
+    this.particles = [];
+    this.floatingTexts = [];
+    this.shakeMag = 0;
+    this.shakeTime = 0;
+    this.shakeMaxTime = 1;
+    this.flashAlpha = 0;
+    this.flashColor = '255,60,60';
+  }
+
+  spawnBurst(x, y, color, count = 10, opts = {}){
+    const speed = opts.speed || 160, life = opts.life || 0.5, size = opts.size || 3;
+    for(let i = 0; i < count; i++){
+      const angle = Math.random() * Math.PI * 2;
+      const spd = speed * (0.4 + Math.random() * 0.6);
+      this.particles.push(new Particle(
+        x, y, Math.cos(angle) * spd, Math.sin(angle) * spd,
+        life * (0.6 + Math.random() * 0.6), color, size * (0.6 + Math.random() * 0.8)
+      ));
+    }
+  }
+  spawnHit(x, y, color){ this.spawnBurst(x, y, color, 6, { speed: 120, life: 0.25, size: 2.5 }); }
+  spawnDeath(x, y, color){
+    this.spawnBurst(x, y, color, 18, { speed: 220, life: 0.6, size: 4 });
+    this.shake(3, 0.12);
+  }
+  spawnMuzzle(x, y, angle){
+    for(let i = 0; i < 4; i++){
+      const a = angle + (Math.random() * 0.6 - 0.3);
+      const spd = 200 + Math.random() * 100;
+      this.particles.push(new Particle(x, y, Math.cos(a) * spd, Math.sin(a) * spd, 0.12, '#bcd7ff', 2));
+    }
+  }
+  spawnHeal(x, y){ this.spawnBurst(x, y, '#5fd97a', 8, { speed: 50, life: 0.5, size: 3 }); }
+  spawnDashTrail(x, y){ this.spawnBurst(x, y, '#7fa8c9', 1, { speed: 10, life: 0.25, size: 6 }); }
+
+  floatingText(x, y, text, color, size = 14){
+    this.floatingTexts.push({ x, y, text, color, size, life: 0.7, maxLife: 0.7, vy: -40 });
+  }
+
+  shake(mag, duration){
+    if(mag >= this.shakeMag){
+      this.shakeMag = mag;
+      this.shakeTime = duration;
+      this.shakeMaxTime = duration;
+    }
+  }
+  flash(color, alpha){
+    this.flashColor = color;
+    this.flashAlpha = Math.max(this.flashAlpha, alpha);
+  }
+
+  update(dt){
+    this.particles.forEach((p) => p.update(dt));
+    this.particles = this.particles.filter((p) => !p.dead);
+
+    this.floatingTexts.forEach((t) => { t.y += t.vy * dt; t.life -= dt; });
+    this.floatingTexts = this.floatingTexts.filter((t) => t.life > 0);
+
+    if(this.shakeTime > 0){
+      this.shakeTime -= dt;
+      if(this.shakeTime <= 0){ this.shakeTime = 0; this.shakeMag = 0; }
+    }
+    if(this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.2);
+  }
+
+  getShakeOffset(){
+    if(this.shakeTime <= 0) return { x: 0, y: 0 };
+    const power = this.shakeMag * (this.shakeTime / this.shakeMaxTime);
+    return { x: (Math.random() * 2 - 1) * power, y: (Math.random() * 2 - 1) * power };
+  }
+
+  draw(ctx){
+    for(const p of this.particles) p.draw(ctx);
+    for(const t of this.floatingTexts){
+      const alpha = Utils.clamp(t.life / t.maxLife, 0, 1);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = t.color;
+      ctx.font = `bold ${t.size}px Segoe UI, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(t.text, t.x, t.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawScreenFlash(ctx, w, h){
+    if(this.flashAlpha <= 0) return;
+    ctx.fillStyle = `rgba(${this.flashColor},${this.flashAlpha})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+/* =========================================================================
+   PROJECTILES
+   ========================================================================= */
+class Projectile {
+  constructor({ x, y, angle, speed, radius, color, life, effect = null }){
+    this.pos = { x, y };
+    this.vel = { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed };
+    this.radius = radius;
+    this.color = color;
+    this.life = life;
+    this.effect = effect;   // e.g. 'slow' for disruptor bolts
+    this.dead = false;
+  }
+  update(dt){
+    this.pos.x += this.vel.x * dt;
+    this.pos.y += this.vel.y * dt;
+    this.life -= dt;
+    if(this.life <= 0) this.dead = true;
+  }
+  draw(ctx){
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.pos.x, this.pos.y, this.radius, 0, Math.PI * 2);
+    ctx.fill();
+    if(this.effect){
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+}
+
+/* =========================================================================
+   COLLECTIBLES (money, health orbs)
+   ========================================================================= */
+class Collectible {
+  constructor(x, y, type){
+    this.pos = { x, y };
+    this.type = type; // 'money' | 'health'
+    this.radius = type === 'money' ? 7 : 9;
+    this.age = 0;
+    this.dead = false;
+    this.bobPhase = Math.random() * Math.PI * 2;
+  }
+  update(dt){
+    this.age += dt;
+    if(this.age >= CONFIG.COLLECTIBLE_LIFETIME + CONFIG.COLLECTIBLE_BLINK) this.dead = true;
+  }
+  get blinking(){ return this.age >= CONFIG.COLLECTIBLE_LIFETIME; }
+  draw(ctx){
+    if(this.blinking && Math.floor(this.age * 8) % 2 === 0) return; // blink flicker
+    const bob = Math.sin(performance.now() * 0.005 + this.bobPhase) * 3;
+    ctx.save();
+    ctx.translate(this.pos.x, this.pos.y + bob);
+    if(this.type === 'money'){
+      ctx.fillStyle = 'rgba(201, 161, 58, 0.8)'; ctx.strokeStyle = 'rgba(122, 98, 31, 0.8)';
+    } else { // this.type == health
+      ctx.fillStyle = '#4bab5f'; ctx.strokeStyle = '#2c6a38';
+    }
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if(this.type === 'health'){
+      ctx.strokeStyle = '#eafbe8'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0); ctx.lineTo(4, 0);
+      ctx.moveTo(0, -4); ctx.lineTo(0, 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/* =========================================================================
+   PLAYER
+   Holds all upgradeable stats, movement, shooting, dashing and damage
+   handling (armor absorbs before health, then slowly regenerates).
+   ========================================================================= */
+class Player {
+  constructor(x, y){
+    this.pos = { x, y };
+    this.radius = CONFIG.PLAYER_RADIUS;
+
+    this.stats = {
+      moveSpeed: 1,
+      maxHealth: 100,
+      maxArmor: 25,
+      attackDamage: 50,
+      fireRate: 5,
+      itemCollectRange: 1,
+      reloadSpeed: 3,
+      magazineSize: 5,
+      accuracy: 0.3,
+    };
+    this.upgradeLevels = {
+      maxHealth: 0, maxArmor: 0, attackDamage: 0, fireRate: 0,
+      itemCollectRange: 0, reloadSpeed: 0, magazineSize: 0, accuracy: 0,
+    };
+
+    this.health = this.stats.maxHealth;
+    this.armor = this.stats.maxArmor;
+    this.ammo = this.stats.magazineSize;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.fireTimer = 0;
+
+    this.aimAngle = 0;
+    this.money = 0;
+
+    this.speedMultiplier = 1;  // affected by disruptor slow
+    this.slowTimer = 0;
+
+    this.dashTimer = 0;
+    this.dashCooldownTimer = 0;
+    this.dashDir = { x: 1, y: 0 };
+
+    this.invulnTimer = 0;
+    this.noDamageTimer = 0;
+  }
+
+  get isDashing(){ return this.dashTimer > 0; }
+
+  update(dt, input, game){
+    // ---- Movement input ----
+    let moveX = 0, moveY = 0;
+    if(input.moveUp) moveY -= 1;
+    if(input.moveDown) moveY += 1;
+    if(input.moveLeft) moveX -= 1;
+    if(input.moveRight) moveX += 1;
+    const usingKeyboard = moveX !== 0 || moveY !== 0;
+
+    let vx = 0, vy = 0;
+    //if(usingKeyboard){
+      const len = Math.hypot(moveX, moveY) || 1;
+      vx = moveX / len; vy = moveY / len;
+    //} 
+	/*
+	else {
+      // Mouse-follow movement: seek toward the cursor when it's far enough away.
+      const dx = input.mouse.x - this.pos.x, dy = input.mouse.y - this.pos.y;
+      const d = Math.hypot(dx, dy);
+      if(d > 6){ vx = dx / d; vy = dy / d; }
+    }
+	*/
+
+    const effectiveSpeed = CONFIG.PLAYER_BASE_SPEED * this.stats.moveSpeed * this.speedMultiplier;
+
+    // ---- Dash ----
+    this.dashCooldownTimer = Math.max(0, this.dashCooldownTimer - dt);
+    if(input.dashPressed && this.dashCooldownTimer <= 0 && this.dashTimer <= 0){
+      let dx = vx, dy = vy;
+      if(dx === 0 && dy === 0){ dx = Math.cos(this.aimAngle); dy = Math.sin(this.aimAngle); }
+      this.dashDir = { x: dx, y: dy };
+      this.dashTimer = CONFIG.PLAYER_DASH_DURATION;
+      this.dashCooldownTimer = CONFIG.PLAYER_DASH_COOLDOWN;
+      this.invulnTimer = Math.max(this.invulnTimer, CONFIG.PLAYER_DASH_DURATION + 0.05);
+      game.audio.dash();
+    }
+
+    if(this.dashTimer > 0){
+      this.pos.x += this.dashDir.x * CONFIG.PLAYER_DASH_SPEED * dt;
+      this.pos.y += this.dashDir.y * CONFIG.PLAYER_DASH_SPEED * dt;
+      this.dashTimer -= dt;
+      game.vfx.spawnDashTrail(this.pos.x, this.pos.y);
+    } else {
+      this.pos.x += vx * effectiveSpeed * dt;
+      this.pos.y += vy * effectiveSpeed * dt;
+    }
+
+    // ---- Bounds ----
+    this.pos.x = Utils.clamp(this.pos.x, this.radius, game.canvas.width - this.radius);
+    this.pos.y = Utils.clamp(this.pos.y, this.radius, game.canvas.height - this.radius);
+
+    // ---- Aiming (always toward cursor) ----
+    this.aimAngle = Math.atan2(input.mouse.y - this.pos.y, input.mouse.x - this.pos.x);
+
+    // ---- Shooting / reload ----
+    this.fireTimer = Math.max(0, this.fireTimer - dt);
+    if(!this.reloading && this.ammo > 0 && input.shootHeld && this.fireTimer <= 0){
+      this.shoot(game);
+      this.fireTimer = 1 / this.stats.fireRate;
+    }
+    if(this.ammo <= 0 && !this.reloading){
+      this.reloading = true;
+      this.reloadTimer = this.stats.reloadSpeed;
+      game.audio.reloadStart();
+    }
+    if(this.reloading){
+      this.reloadTimer -= dt;
+      if(this.reloadTimer <= 0){
+        this.reloading = false;
+        this.ammo = this.stats.magazineSize;
+        game.audio.reloadDone();
+      }
+    }
+
+    // ---- Timed effects ----
+    if(this.slowTimer > 0){
+      this.slowTimer -= dt;
+      if(this.slowTimer <= 0) this.speedMultiplier = 1;
+    }
+    if(this.invulnTimer > 0) this.invulnTimer -= dt;
+
+    // ---- Armor regeneration ----
+    this.noDamageTimer += dt;
+    if(this.noDamageTimer >= CONFIG.PLAYER_ARMOR_REGEN_DELAY && this.armor < this.stats.maxArmor){
+      this.armor = Math.min(this.stats.maxArmor, this.armor + CONFIG.PLAYER_ARMOR_REGEN_RATE * dt);
+    }
+  }
+
+  shoot(game){
+    this.ammo--;
+    const spreadRad = (Math.random() * 2 - 1) * this.stats.accuracy * Math.PI / 180;
+    const angle = this.aimAngle + spreadRad;
+    game.spawnPlayerProjectile(this.pos.x, this.pos.y, angle);
+    game.audio.shoot();
+    game.vfx.spawnMuzzle(this.pos.x, this.pos.y, this.aimAngle);
+  }
+
+  applySlow(multiplier, duration){
+    this.speedMultiplier = multiplier;
+    this.slowTimer = duration;
+  }
+
+  takeDamage(amount, vfx){
+    if(this.invulnTimer > 0) return;
+    this.noDamageTimer = 0;
+
+    if(this.armor > 0){
+      const absorbed = Math.min(this.armor, amount);
+      this.armor -= absorbed;
+      amount -= absorbed;
+    }
+    if(amount > 0) this.health = Math.max(0, this.health - amount);
+
+    vfx.flash('255,60,60', 0.35);
+    vfx.shake(6, 0.2);
+  }
+
+  draw(ctx){
+    ctx.save();
+    ctx.translate(this.pos.x, this.pos.y);
+    ctx.rotate(this.aimAngle);
+
+    const flicker = this.invulnTimer > 0 && Math.floor(performance.now() / 60) % 2 === 0;
+    ctx.fillStyle = flicker ? '#9fc3e0' : '#4d7fa3';
+    ctx.strokeStyle = '#1c2733';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+
+    // Facing indicator
+    ctx.fillStyle = '#dfe9f5';
+    ctx.beginPath();
+    ctx.moveTo(this.radius - 2, 0);
+    ctx.lineTo(this.radius - 11, -6);
+    ctx.lineTo(this.radius - 11, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+/* =========================================================================
+   ENEMIES
+   Enemy is the shared base ("regular" baseline). Every other type extends
+   it and overrides updateBehavior() for its unique movement/attack logic,
+   while shared systems (contact damage, health, hit VFX, rendering) live
+   once in the base class.
+   ========================================================================= */
+const ENEMY_CONFIG = {
+  regular:   { health: 100, speed: 80,  damage: 10,   radius: 14, color: '#c0524f', moneyDrop: 1, shape: 'circle' },
+  sprinter:  { health: 50,  speed: 160, damage: 5,    radius: 11, color: '#d98a3d', moneyDrop: 1, shape: 'circle' },
+  shield:    { health: 250, speed: 40,  damage: 20,   radius: 28, color: '#5d7a9e', moneyDrop: 3, shape: 'square' },
+  flanker:   { health: 100, speed: 100, damage: 12.5, radius: 14, color: '#a659c9', moneyDrop: 1, shape: 'circle' },
+  supporter: { health: 90,  speed: 80,  damage: 0,    radius: 14, color: '#4bc98f', moneyDrop: 1, shape: 'circle' },
+  medic:     { health: 80,  speed: 75,  damage: 0,    radius: 13, color: '#4bb8c9', moneyDrop: 1, shape: 'circle' },
+  disruptor: { health: 70,  speed: 70,  damage: 0,    radius: 13, color: '#c9c14b', moneyDrop: 1, shape: 'diamond', attackInterval: 2.0 },
+  mortar:    { health: 120, speed: 60,  damage: 0,    radius: 16, color: '#c9598f', moneyDrop: 2, shape: 'triangle', attackInterval: 3.0, strikeDamage: 30 },
+};
+
+class Enemy {
+  constructor(type, x, y){
+    const cfg = ENEMY_CONFIG[type];
+    this.type = type;
+    this.pos = { x, y };
+    this.radius = cfg.radius;
+    this.baseSpeed = cfg.speed;
+    this.maxHealth = cfg.health;
+    this.health = cfg.health;
+    this.contactDamage = cfg.damage;
+    this.attackInterval = cfg.attackInterval || 0.5;
+    this.color = cfg.color;
+    this.shape = cfg.shape;
+    this.moneyDrop = cfg.moneyDrop;
+
+    this.attackTimer = 0;    // used for contact-damage cadence
+    this.speedBuff = 1;      // reset each frame by Game, set by Supporter aura
+    this.hitFlash = 0;
+    this.dead = false;
+  }
+
+  get speed(){ return this.baseSpeed * this.speedBuff; }
+
+  takeDamage(amount, vfx){
+    this.health -= amount;
+    this.hitFlash = 0.1;
+    vfx.spawnHit(this.pos.x, this.pos.y, this.color);
+    vfx.floatingText(this.pos.x, this.pos.y - this.radius, Math.round(amount).toString(), '#f2f5f9', 13);
+    if(this.health <= 0) this.dead = true;
+  }
+
+  /** Default behavior: walk straight toward the player. Subclasses override. */
+  updateBehavior(dt, game){ this._seek(dt, game.player.pos); }
+
+  _seek(dt, targetPos, speedOverride){
+    const d = Utils.dist(this.pos, targetPos);
+    if(d > 1){
+      const nx = (targetPos.x - this.pos.x) / d, ny = (targetPos.y - this.pos.y) / d;
+      const spd = speedOverride !== undefined ? speedOverride : this.speed;
+      this.pos.x += nx * spd * dt;
+      this.pos.y += ny * spd * dt;
+    }
+  }
+
+  updateContactDamage(dt, game){
+    if(this.contactDamage <= 0) return;
+    this.attackTimer -= dt;
+    const player = game.player;
+    const d = Utils.dist(this.pos, player.pos);
+    const range = this.radius + player.radius + CONFIG.ENEMY_CONTACT_PAD;
+    if(d < range && this.attackTimer <= 0){
+      player.takeDamage(this.contactDamage, game.vfx);
+      game.audio.playerHurt();
+      this.attackTimer = this.attackInterval;
+    }
+  }
+
+  update(dt, game){
+    this.updateBehavior(dt, game);
+    this.updateContactDamage(dt, game);
+    if(this.hitFlash > 0) this.hitFlash -= dt;
+  }
+
+  draw(ctx){
+    const flashT = this.hitFlash > 0 ? this.hitFlash / 0.1 : 0;
+    const fillColor = flashT > 0 ? Utils.lerpColor(this.color, '#ffffff', flashT) : this.color;
+
+    ctx.save();
+    ctx.translate(this.pos.x, this.pos.y);
+    ctx.fillStyle = fillColor;
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 2;
+
+    switch(this.shape){
+      case 'square': {
+        const s = this.radius * 1.6;
+        Utils.roundRect(ctx, -s / 2, -s / 2, s, s, 6);
+        ctx.fill(); ctx.stroke();
+        break;
+      }
+      case 'diamond': {
+        ctx.beginPath();
+        ctx.moveTo(0, -this.radius); ctx.lineTo(this.radius, 0);
+        ctx.lineTo(0, this.radius); ctx.lineTo(-this.radius, 0);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        break;
+      }
+      case 'triangle': {
+        ctx.beginPath();
+        ctx.moveTo(0, -this.radius);
+        ctx.lineTo(this.radius * 0.9, this.radius * 0.8);
+        ctx.lineTo(-this.radius * 0.9, this.radius * 0.8);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        break;
+      }
+      default: {
+        ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    if(this.health < this.maxHealth){
+      const w = this.radius * 2, h = 4;
+      const x = this.pos.x - this.radius, y = this.pos.y - this.radius - 10;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#c9524f';
+      ctx.fillRect(x, y, w * Utils.clamp(this.health / this.maxHealth, 0, 1), h);
+    }
+  }
+}
+
+class RegularEnemy extends Enemy {
+  constructor(x, y){ super('regular', x, y); }
+}
+
+class SprinterEnemy extends Enemy {
+  constructor(x, y){ super('sprinter', x, y); }
+}
+
+class ShieldEnemy extends Enemy {
+  constructor(x, y){ super('shield', x, y); }
+}
+
+/** Curved, unpredictable approach: cycles between approach / strafe / pause. */
+class FlankerEnemy extends Enemy {
+  constructor(x, y){
+    super('flanker', x, y);
+    this.state = 'approach';
+    this.stateTimer = Utils.randRange(0.8, 1.6);
+    this.curveDir = Math.random() < 0.5 ? 1 : -1;
+    this.curveFreq = Utils.randRange(1.5, 2.5);
+    this.wobbleTime = 0;
+  }
+  updateBehavior(dt, game){
+    this.stateTimer -= dt;
+    if(this.stateTimer <= 0){
+      const r = Math.random();
+      this.state = r < 0.5 ? 'approach' : (r < 0.8 ? 'strafe' : 'pause');
+      this.stateTimer = Utils.randRange(0.5, 1.4);
+      if(Math.random() < 0.3) this.curveDir *= -1;
+    }
+    if(this.state === 'pause') return;
+
+    const target = game.player.pos;
+    const dx = target.x - this.pos.x, dy = target.y - this.pos.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = dx / dist, ny = dy / dist;
+    const px = -ny, py = nx; // perpendicular direction
+    this.wobbleTime += dt;
+
+    let moveX, moveY;
+    if(this.state === 'strafe'){
+      moveX = px * this.curveDir; moveY = py * this.curveDir;
+    } else {
+      const wob = Math.sin(this.wobbleTime * this.curveFreq) * 0.6 * this.curveDir;
+      moveX = nx + px * wob; moveY = ny + py * wob;
+      const len = Math.hypot(moveX, moveY) || 1;
+      moveX /= len; moveY /= len;
+    }
+    this.pos.x += moveX * this.speed * dt;
+    this.pos.y += moveY * this.speed * dt;
+  }
+}
+
+/** Seeks its nearest ally and speeds up everyone within its aura. */
+class SupporterEnemy extends Enemy {
+  constructor(x, y){ super('supporter', x, y); }
+  updateBehavior(dt, game){
+    const ally = game.findClosestAlly(this, () => true);
+    if(ally){
+      const d = Utils.dist(this.pos, ally.pos);
+      const minDist = this.radius + ally.radius + 20;
+      if(d > minDist) this._seek(dt, ally.pos);
+    }
+    const buffRange = this.radius * 2;
+    for(const e of game.enemies){
+      if(e === this || e.dead) continue;
+      if(Utils.dist(this.pos, e.pos) <= buffRange) e.speedBuff = Math.max(e.speedBuff, 1.5);
+    }
+  }
+}
+
+/** Seeks the nearest damaged ally and heals it on a 0.5s tick, like a mirror of enemy attack ticks. */
+class MedicEnemy extends Enemy {
+  constructor(x, y){ super('medic', x, y); this.healTimer = 0; }
+  updateBehavior(dt, game){
+    const target = game.findClosestAlly(this, (e) => e.health < e.maxHealth);
+    if(!target) return;
+    const d = Utils.dist(this.pos, target.pos);
+    const range = this.radius + target.radius + CONFIG.ENEMY_CONTACT_PAD;
+    if(d > range){
+      this._seek(dt, target.pos);
+    } else {
+      this.healTimer -= dt;
+      if(this.healTimer <= 0){
+        target.health = Math.min(target.maxHealth, target.health + target.maxHealth * 0.08);
+        game.vfx.spawnHeal(target.pos.x, target.pos.y);
+        this.healTimer = 0.5;
+      }
+    }
+  }
+}
+
+/** Keeps a preferred distance from the player and fires slowing bolts. */
+class DisruptorEnemy extends Enemy {
+  constructor(x, y){
+    super('disruptor', x, y);
+    this.shootTimer = Utils.randRange(0.5, 1.5);
+    this.preferredRange = 280;
+  }
+  updateBehavior(dt, game){
+    const target = game.player.pos;
+    const d = Utils.dist(this.pos, target);
+    const nx = (target.x - this.pos.x) / (d || 1), ny = (target.y - this.pos.y) / (d || 1);
+
+    if(d > this.preferredRange + 30){
+      this.pos.x += nx * this.speed * dt; this.pos.y += ny * this.speed * dt;
+    } else if(d < this.preferredRange - 30){
+      this.pos.x -= nx * this.speed * dt; this.pos.y -= ny * this.speed * dt;
+    } else {
+      this.pos.x += -ny * this.speed * 0.4 * dt; this.pos.y += nx * this.speed * 0.4 * dt;
+    }
+
+    this.shootTimer -= dt;
+    if(this.shootTimer <= 0){
+      this.shootTimer = this.attackInterval;
+      const angle = Math.atan2(target.y - this.pos.y, target.x - this.pos.x);
+      game.spawnEnemyProjectile(this.pos.x, this.pos.y, angle, 'disruptor');
+      game.audio.disruptorShot();
+    }
+  }
+}
+
+/** Travels to a resting spot near the top of the arena and lobs telegraphed strikes. */
+class MortarEnemy extends Enemy {
+  constructor(x, y, restSpot){
+    super('mortar', x, y);
+    this.restSpot = restSpot;
+    this.stationed = false;
+    this.strikeTimer = Utils.randRange(1, 2);
+    this.strikeDamage = ENEMY_CONFIG.mortar.strikeDamage;
+  }
+  updateBehavior(dt, game){
+    if(!this.stationed){
+      const d = Utils.dist(this.pos, this.restSpot);
+      if(d < 4){ this.stationed = true; }
+      else this._seek(dt, this.restSpot);
+      return;
+    }
+    this.strikeTimer -= dt;
+    if(this.strikeTimer <= 0){
+      this.strikeTimer = this.attackInterval;
+      game.spawnMortarStrike(game.player.pos.x, game.player.pos.y, this.strikeDamage);
+      game.audio.mortarWarn();
+    }
+  }
+}
+
+const ENEMY_CLASSES = {
+  regular: RegularEnemy, sprinter: SprinterEnemy, shield: ShieldEnemy, flanker: FlankerEnemy,
+  supporter: SupporterEnemy, medic: MedicEnemy, disruptor: DisruptorEnemy, mortar: MortarEnemy,
+};
+
+/* =========================================================================
+   MORTAR STRIKE (telegraphed area hazard)
+   Bright color is intentionally reserved for this kind of attack cue.
+   ========================================================================= */
+class MortarStrike {
+  constructor(x, y, damage){
+    this.pos = { x, y };
+    this.radius = CONFIG.MORTAR_STRIKE_RADIUS;
+    this.warnDuration = CONFIG.MORTAR_STRIKE_WARNING;
+    this.timer = this.warnDuration;
+    this.damage = damage;
+    this.dead = false;
+  }
+  update(dt, game){
+    this.timer -= dt;
+    if(this.timer <= 0){
+      const d = Utils.dist(this.pos, game.player.pos);
+      if(d <= this.radius + game.player.radius){
+        game.player.takeDamage(this.damage, game.vfx);
+        game.audio.playerHurt();
+        game.vfx.shake(12, 0.35);
+      }
+      game.vfx.spawnBurst(this.pos.x, this.pos.y, '#ff5a4d', 26, { speed: 220, life: 0.5, size: 4 });
+      this.dead = true;
+    }
+  }
+  draw(ctx){
+    const t = 1 - Utils.clamp(this.timer / this.warnDuration, 0, 1);
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.02);
+    ctx.save();
+    ctx.strokeStyle = `rgba(255,70,60,${0.4 + 0.5 * t})`;
+    ctx.lineWidth = 3 + t * 2;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath(); ctx.arc(this.pos.x, this.pos.y, this.radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(255,60,50,${0.06 + 0.12 * t + 0.05 * pulse})`;
+    ctx.beginPath(); ctx.arc(this.pos.x, this.pos.y, this.radius, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+/* =========================================================================
+   WAVE MANAGER
+   Spawns enemies in small batches over time, gradually raising the total
+   enemy count and unlocking new enemy types as waves progress.
+   ========================================================================= */
+class WaveManager {
+  constructor(game){
+    this.game = game;
+    this.waveNumber = 0;
+    this.totalToSpawn = 0;
+    this.spawned = 0;
+    this.batchTimer = 0;
+    this.active = false;
+  }
+
+  reset(){
+    this.waveNumber = 0;
+    this.totalToSpawn = 0;
+    this.spawned = 0;
+    this.active = false;
+  }
+
+  startNextWave(){
+    this.waveNumber++;
+    this.totalToSpawn = Math.round(CONFIG.WAVE_BASE_ENEMIES + (this.waveNumber - 1) * CONFIG.WAVE_ENEMY_GROWTH);
+    this.spawned = 0;
+    this.batchTimer = 0.5;
+    this.active = true;
+    this.game.audio.waveStart();
+  }
+
+  update(dt){
+    if(!this.active) return;
+    if(this.spawned < this.totalToSpawn){
+      this.batchTimer -= dt;
+      if(this.batchTimer <= 0){
+        const batchSize = Utils.randInt(3, 6);
+        for(let i = 0; i < batchSize && this.spawned < this.totalToSpawn; i++){
+          this.game.spawnEnemy(this._pickType());
+          this.spawned++;
+        }
+        this.batchTimer = Utils.randRange(1.2, 2.2);
+      }
+    } else if(this.game.enemies.length === 0){
+      this.active = false;
+      this.game.onWaveComplete();
+    }
+  }
+
+  /** Weighted pool that unlocks new enemy types as the run progresses. */
+  _pickType(){
+    const w = this.waveNumber;
+    const pool = [['regular', 10], ['sprinter', 6]];
+    if(w >= 2) pool.push(['shield', 3]);
+    if(w >= 3) pool.push(['flanker', 5]);
+    if(w >= 4) pool.push(['disruptor', 4]);
+    if(w >= 5){ pool.push(['supporter', 3]); pool.push(['medic', 3]); }
+    if(w >= 6) pool.push(['mortar', 2]);
+    return Utils.weightedPick(pool);
+  }
+}
+
+/* =========================================================================
+   UPGRADE DEFINITIONS (used by the between-wave shop)
+   ========================================================================= */
+const UPGRADES = [
+  { key: 'maxHealth', label: 'Max Health', baseCost: 6,
+    apply(p){ p.stats.maxHealth += 10; p.health += 10; },
+    display(p){ return `${p.stats.maxHealth} HP`; } },
+  { key: 'maxArmor', label: 'Max Armor', baseCost: 6,
+    apply(p){ p.stats.maxArmor += 5; p.armor += 5; },
+    display(p){ return `${p.stats.maxArmor} armor`; } },
+  { key: 'attackDamage', label: 'Attack Damage', baseCost: 7,
+    apply(p){ p.stats.attackDamage += 10; },
+    display(p){ return `${p.stats.attackDamage} dmg/shot`; } },
+  { key: 'fireRate', label: 'Fire Rate', baseCost: 8,
+    apply(p){ p.stats.fireRate = +(p.stats.fireRate + 0.15).toFixed(2); },
+    display(p){ return `${p.stats.fireRate.toFixed(2)} shots/s`; } },
+  { key: 'itemCollectRange', label: 'Collect Range', baseCost: 4,
+    apply(p){ p.stats.itemCollectRange = +(p.stats.itemCollectRange + 0.2).toFixed(2); },
+    display(p){ return `${Math.round(CONFIG.COLLECT_BASE_RANGE * p.stats.itemCollectRange)}px`; } },
+  { key: 'reloadSpeed', label: 'Reload Speed', baseCost: 7,
+    apply(p){ p.stats.reloadSpeed = Math.max(0.5, +(p.stats.reloadSpeed - 0.25).toFixed(2)); },
+    display(p){ return `${p.stats.reloadSpeed.toFixed(2)}s`; } },
+  { key: 'magazineSize', label: 'Magazine Size', baseCost: 7,
+    apply(p){ p.stats.magazineSize += 1; },
+    display(p){ return `${p.stats.magazineSize} rounds`; } },
+  { key: 'accuracy', label: 'Accuracy', baseCost: 7,
+    apply(p){ p.stats.accuracy = Math.max(0.05, +(p.stats.accuracy - 0.03).toFixed(3)); },
+    display(p){ return `\u00B1${p.stats.accuracy.toFixed(2)}\u00B0`; } },
+];
+
+/* =========================================================================
+   MENU (reusable button list navigable by mouse OR keyboard)
+   ========================================================================= */
+class Menu {
+  constructor(buttons){
+    this.buttons = buttons;
+    this.index = 0;
+  }
+  handleInput(input, audio){
+    const prevIndex = this.index;
+    const count = this.buttons.length;
+    if(input.wasPressed('KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft')) this.index = (this.index - 1 + count) % count;
+    if(input.wasPressed('KeyS', 'ArrowDown', 'KeyD', 'ArrowRight')) this.index = (this.index + 1) % count;
+    if(this.index !== prevIndex) audio.uiMove();
+
+    for(let i = 0; i < this.buttons.length; i++){
+      const b = this.buttons[i];
+      if(input.mouse.x >= b.x && input.mouse.x <= b.x + b.w &&
+         input.mouse.y >= b.y && input.mouse.y <= b.y + b.h){
+        this.index = i;
+      }
+    }
+
+    if(input.confirmPressed){
+      const b = this.buttons[this.index];
+      if(b && !b.disabled){ audio.uiConfirm(); b.action(); }
+    }
+  }
+  draw(ctx){
+    for(let i = 0; i < this.buttons.length; i++){
+      const b = this.buttons[i];
+      const selected = i === this.index;
+      ctx.fillStyle = b.disabled ? '#14161c' : (selected ? '#2a3140' : '#181b22');
+      ctx.strokeStyle = selected ? '#7fa8c9' : '#33394a';
+      ctx.lineWidth = selected ? 2 : 1;
+      Utils.roundRect(ctx, b.x, b.y, b.w, b.h, 6);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = b.disabled ? '#4a4f5c' : '#dfe6ee';
+      ctx.font = '16px Segoe UI, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(b.label, b.x + 14, b.y + b.h / 2 - (b.sublabel ? 9 : 0));
+
+      if(b.sublabel){
+        ctx.fillStyle = '#8b93a3';
+        ctx.font = '12px Segoe UI, sans-serif';
+        ctx.fillText(b.sublabel, b.x + 14, b.y + b.h / 2 + 10);
+      }
+      if(b.rightLabel){
+        ctx.textAlign = 'right';
+        ctx.fillStyle = b.disabled ? '#5c6270' : (selected ? '#9fd1ff' : '#8b93a3');
+        ctx.font = '14px Segoe UI, sans-serif';
+        ctx.fillText(b.rightLabel, b.x + b.w - 14, b.y + b.h / 2);
+      }
+    }
+  }
+}
+
+/* =========================================================================
+   GAME
+   Orchestrates state (menu / playing / shop / paused / game over), owns
+   all entity collections, and drives the fixed-role update/render loop.
+   ========================================================================= */
+class Game {
+  constructor(){
+    this.canvas = document.getElementById('game');
+    this.ctx = this.canvas.getContext('2d');
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+
+    this.input = new InputManager(this.canvas);
+    this.audio = new AudioManager();
+    this.vfx = new VFXManager();
+    this.waveManager = new WaveManager(this);
+
+    this.state = 'mainmenu'; // mainmenu | playing | shop | paused | gameover
+    this.player = null;
+    this.enemies = [];
+    this.playerProjectiles = [];
+    this.enemyProjectiles = [];
+    this.collectibles = [];
+    this.hazards = [];
+    this.totalMoneyEarned = 0;
+
+    this.buildMainMenu();
+
+    // Unlock audio context on first user gesture (browser autoplay policy).
+    const unlock = () => {
+      this.audio._ensure();
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('mousedown', unlock);
+    };
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('mousedown', unlock);
+
+    this._loop = this.gameLoop.bind(this);
+    requestAnimationFrame(this._loop);
+  }
+
+  resize(){
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight;
+  }
+
+  // ---- Run lifecycle ------------------------------------------------
+  resetRun(){
+    this.player = new Player(this.canvas.width / 2, this.canvas.height / 2);
+    this.enemies = [];
+    this.playerProjectiles = [];
+    this.enemyProjectiles = [];
+    this.collectibles = [];
+    this.hazards = [];
+    this.totalMoneyEarned = 0;
+    this.waveManager.reset();
+  }
+
+  onWaveComplete(){
+    this.state = 'shop';
+    this.buildShopMenu();
+  }
+
+  onPlayerDeath(){
+    this.audio.playerDeath();
+    this.state = 'gameover';
+    this.buildGameOverMenu();
+  }
+
+  // ---- Spawning helpers ----------------------------------------------
+  randomSpawnPos(){
+    const w = this.canvas.width, h = this.canvas.height, pad = CONFIG.ENEMY_SPAWN_PAD;
+    switch(Utils.randInt(0, 3)){
+      case 0: return { x: Utils.randRange(0, w), y: -pad };
+      case 1: return { x: w + pad, y: Utils.randRange(0, h) };
+      case 2: return { x: Utils.randRange(0, w), y: h + pad };
+      default: return { x: -pad, y: Utils.randRange(0, h) };
+    }
+  }
+
+  spawnEnemy(type){
+    const pos = this.randomSpawnPos();
+    let enemy;
+    if(type === 'mortar'){
+      const restSpot = { x: Utils.randRange(80, this.canvas.width - 80), y: Utils.randRange(60, 140) };
+      enemy = new MortarEnemy(pos.x, pos.y, restSpot);
+    } else {
+      const Cls = ENEMY_CLASSES[type];
+      enemy = new Cls(pos.x, pos.y);
+    }
+    this.enemies.push(enemy);
+  }
+
+  spawnPlayerProjectile(x, y, angle){
+    this.playerProjectiles.push(new Projectile({
+      x, y, angle, speed: CONFIG.PROJECTILE_SPEED, radius: CONFIG.PROJECTILE_RADIUS,
+      color: '#bcd7ff', life: CONFIG.PROJECTILE_LIFETIME,
+    }));
+  }
+
+  spawnEnemyProjectile(x, y, angle, kind){
+    this.enemyProjectiles.push(new Projectile({
+      x, y, angle, speed: CONFIG.ENEMY_PROJECTILE_SPEED, radius: CONFIG.ENEMY_PROJECTILE_RADIUS,
+      color: '#d9d24b', life: CONFIG.ENEMY_PROJECTILE_LIFETIME,
+      effect: kind === 'disruptor' ? 'slow' : null,
+    }));
+  }
+
+  spawnMortarStrike(x, y, damage){
+    this.hazards.push(new MortarStrike(x, y, damage));
+  }
+
+  dropLoot(enemy){
+    for(let i = 0; i < enemy.moneyDrop; i++){
+      const ox = Utils.randRange(-14, 14), oy = Utils.randRange(-14, 14);
+      this.collectibles.push(new Collectible(enemy.pos.x + ox, enemy.pos.y + oy, 'money'));
+    }
+    if(Math.random() < CONFIG.HEALTH_DROP_CHANCE){
+      this.collectibles.push(new Collectible(enemy.pos.x, enemy.pos.y, 'health'));
+    }
+  }
+
+  findClosestAlly(self, predicate){
+    let best = null, bestD = Infinity;
+    for(const e of this.enemies){
+      if(e === self || e.dead) continue;
+      if(predicate && !predicate(e)) continue;
+      const d = Utils.dist(self.pos, e.pos);
+      if(d < bestD){ bestD = d; best = e; }
+    }
+    return best;
+  }
+
+  outOfBounds(pos){
+    const pad = 80;
+    return pos.x < -pad || pos.x > this.canvas.width + pad || pos.y < -pad || pos.y > this.canvas.height + pad;
+  }
+
+  // ---- Gameplay update -------------------------------------------------
+  updateGameplay(dt){
+    this.player.update(dt, this.input, this);
+    this.waveManager.update(dt);
+
+    for(const e of this.enemies) e.speedBuff = 1; // reset supporter aura before this frame's pass
+    for(const e of this.enemies) e.update(dt, this);
+    this.enemies = this.enemies.filter((e) => {
+      if(e.dead){
+        this.audio.enemyDeath();
+        this.vfx.spawnDeath(e.pos.x, e.pos.y, e.color);
+        this.dropLoot(e);
+        return false;
+      }
+      return true;
+    });
+
+    for(const p of this.playerProjectiles){ p.update(dt); if(this.outOfBounds(p.pos)) p.dead = true; }
+    for(const p of this.enemyProjectiles){ p.update(dt); if(this.outOfBounds(p.pos)) p.dead = true; }
+    this.handleProjectileCollisions();
+    this.playerProjectiles = this.playerProjectiles.filter((p) => !p.dead);
+    this.enemyProjectiles = this.enemyProjectiles.filter((p) => !p.dead);
+
+    for(const c of this.collectibles) c.update(dt);
+    this.handleCollectiblePickup();
+    this.collectibles = this.collectibles.filter((c) => !c.dead);
+
+    for(const hz of this.hazards) hz.update(dt, this);
+    this.hazards = this.hazards.filter((h) => !h.dead);
+
+    if(this.player.health <= 0) this.onPlayerDeath();
+  }
+
+  handleProjectileCollisions(){
+    for(const p of this.playerProjectiles){
+      if(p.dead) continue;
+      for(const e of this.enemies){
+        if(e.dead) continue;
+        if(Utils.dist(p.pos, e.pos) < p.radius + e.radius){
+          e.takeDamage(this.player.stats.attackDamage, this.vfx);
+          this.audio.hit();
+          p.dead = true;
+          break;
+        }
+      }
+    }
+    for(const p of this.enemyProjectiles){
+      if(p.dead) continue;
+      if(Utils.dist(p.pos, this.player.pos) < p.radius + this.player.radius){
+        p.dead = true;
+        if(p.effect === 'slow'){
+          this.player.applySlow(0.75, 2.0);
+          this.vfx.floatingText(this.player.pos.x, this.player.pos.y - 30, 'SLOWED', '#e0d24b', 14);
+        }
+        this.audio.hit();
+      }
+    }
+  }
+
+  handleCollectiblePickup(){
+    const range = CONFIG.COLLECT_BASE_RANGE * this.player.stats.itemCollectRange;
+    for(const c of this.collectibles){
+      if(c.dead) continue;
+      if(Utils.dist(c.pos, this.player.pos) < range + c.radius){
+        if(c.type === 'money'){
+          this.player.money += 1;
+          this.totalMoneyEarned += 1;
+          this.audio.pickupMoney();
+          this.vfx.floatingText(c.pos.x, c.pos.y, '+1', '#e0c04b', 14);
+        } else {
+          this.player.health = Math.min(this.player.stats.maxHealth,
+            this.player.health + this.player.stats.maxHealth * CONFIG.HEALTH_ORB_HEAL_PCT);
+          this.audio.pickupHealth();
+          this.vfx.floatingText(c.pos.x, c.pos.y, '+HP', '#5fd97a', 14);
+        }
+        c.dead = true;
+      }
+    }
+  }
+
+  // ---- Menus -------------------------------------------------------
+  buildMainMenu(){
+    const cx = this.canvas.width / 2;
+    const w = 260, h = 48;
+    const startY = this.canvas.height / 2 + 10;
+    this.mainMenu = new Menu([
+      {
+        label: 'Start Game', x: cx - w / 2, y: startY, w, h,
+        action: () => { this.resetRun(); this.state = 'playing'; this.waveManager.startNextWave(); },
+      },
+      {
+        label: this.audio.enabled ? 'Sound: On' : 'Sound: Off', x: cx - w / 2, y: startY + h + 14, w, h,
+        action: () => {
+          this.audio.enabled = !this.audio.enabled;
+          this.mainMenu.buttons[1].label = this.audio.enabled ? 'Sound: On' : 'Sound: Off';
+        },
+      },
+    ]);
+  }
+
+  getUpgradeCost(upgrade, level){ return Math.round(upgrade.baseCost * Math.pow(1.22, level)); }
+
+  buildShopMenu(preserveIndex = 0){
+    const cols = 2, w = 340, h = 56, gapX = 20, gapY = 14;
+    const totalW = cols * w + gapX * (cols - 1);
+    const startX = this.canvas.width / 2 - totalW / 2;
+    const startY = 170;
+    const buttons = [];
+
+    UPGRADES.forEach((u, i) => {
+      const level = this.player.upgradeLevels[u.key];
+      const cost = this.getUpgradeCost(u, level);
+      const col = i % cols, row = Math.floor(i / cols);
+      buttons.push({
+        label: `${u.label} (Lv.${level})`,
+        sublabel: u.display(this.player),
+        rightLabel: `$${cost}`,
+        x: startX + col * (w + gapX), y: startY + row * (h + gapY), w, h,
+        disabled: this.player.money < cost,
+        action: () => {
+          if(this.player.money >= cost){
+            this.player.money -= cost;
+            u.apply(this.player);
+            this.player.upgradeLevels[u.key]++;
+            this.buildShopMenu(this.shopMenu.index);
+          }
+        },
+      });
+    });
+
+    const rows = Math.ceil(UPGRADES.length / cols);
+    const contY = startY + rows * (h + gapY) + 20;
+    buttons.push({
+      label: 'Continue to Next Wave', x: this.canvas.width / 2 - 170, y: contY, w: 340, h: 52,
+      action: () => { this.state = 'playing'; this.waveManager.startNextWave(); },
+    });
+
+    this.shopMenu = new Menu(buttons);
+    this.shopMenu.index = Math.min(preserveIndex, buttons.length - 1);
+  }
+
+  buildPauseMenu(){
+    const cx = this.canvas.width / 2;
+    const w = 260, h = 48;
+    const startY = this.canvas.height / 2 - 40;
+    this.pauseMenu = new Menu([
+      { label: 'Resume', x: cx - w / 2, y: startY, w, h, action: () => { this.state = 'playing'; } },
+      { label: 'Restart Run', x: cx - w / 2, y: startY + h + 14, w, h,
+        action: () => { this.resetRun(); this.state = 'playing'; this.waveManager.startNextWave(); } },
+      { label: 'Main Menu', x: cx - w / 2, y: startY + (h + 14) * 2, w, h,
+        action: () => { this.buildMainMenu(); this.state = 'mainmenu'; } },
+    ]);
+  }
+
+  buildGameOverMenu(){
+    const cx = this.canvas.width / 2;
+    const w = 260, h = 48;
+    const startY = this.canvas.height / 2 + 40;
+    this.gameOverMenu = new Menu([
+      { label: 'Play Again', x: cx - w / 2, y: startY, w, h,
+        action: () => { this.resetRun(); this.state = 'playing'; this.waveManager.startNextWave(); } },
+      { label: 'Main Menu', x: cx - w / 2, y: startY + h + 14, w, h,
+        action: () => { this.buildMainMenu(); this.state = 'mainmenu'; } },
+    ]);
+  }
+
+  // ---- Top-level update/render ---------------------------------------
+  update(dt){
+    switch(this.state){
+      case 'mainmenu':
+        this.mainMenu.handleInput(this.input, this.audio);
+        break;
+      case 'playing':
+        this.updateGameplay(dt);
+        if(this.input.wasPressed('Escape')){ this.buildPauseMenu(); this.state = 'paused'; }
+        break;
+      case 'paused':
+        this.pauseMenu.handleInput(this.input, this.audio);
+        if(this.input.wasPressed('Escape')) this.state = 'playing';
+        break;
+      case 'shop':
+        this.shopMenu.handleInput(this.input, this.audio);
+        break;
+      case 'gameover':
+        this.gameOverMenu.handleInput(this.input, this.audio);
+        break;
+    }
+    this.vfx.update(dt);
+  }
+
+  drawBackground(ctx){
+    const w = this.canvas.width, h = this.canvas.height;
+    const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
+    grad.addColorStop(0, '#11141c');
+    grad.addColorStop(1, '#08090d');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.025)';
+    ctx.lineWidth = 1;
+    const grid = 64;
+    for(let x = 0; x < w; x += grid){ ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for(let y = 0; y < h; y += grid){ ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  }
+
+  drawBar(ctx, x, y, w, h, pct, fillColor, bgColor){
+    pct = Utils.clamp(pct, 0, 1);
+    Utils.roundRect(ctx, x, y, w, h, 4); ctx.fillStyle = bgColor; ctx.fill();
+    Utils.roundRect(ctx, x, y, w * pct, h, 4); ctx.fillStyle = fillColor; ctx.fill();
+    Utils.roundRect(ctx, x, y, w, h, 4); ctx.strokeStyle = '#33394a'; ctx.lineWidth = 1; ctx.stroke();
+  }
+
+  drawHUD(ctx){
+    const p = this.player;
+    const barX = 20, barY = 20, barW = 220, barH = 16;
+
+    this.drawBar(ctx, barX, barY, barW, barH, p.health / p.stats.maxHealth, '#8a3a3a', '#241414');
+    ctx.fillStyle = '#dfe6ee'; ctx.font = '12px Segoe UI'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(`HP ${Math.ceil(p.health)}/${p.stats.maxHealth}`, barX + 8, barY + barH / 2);
+
+    const armorY = barY + barH + 6;
+    this.drawBar(ctx, barX, armorY, barW, 10, p.armor / p.stats.maxArmor, '#3a5a78', '#141d2a');
+    ctx.font = '10px Segoe UI';
+    ctx.fillText(`Armor ${Math.ceil(p.armor)}/${p.stats.maxArmor}`, barX + 8, armorY + 5);
+
+    const ammoY = armorY + 22;
+    if(p.reloading){
+      const prog = 1 - (p.reloadTimer / p.stats.reloadSpeed);
+      this.drawBar(ctx, barX, ammoY, barW, 10, prog, '#6a5a2f', '#241d0f');
+      ctx.fillStyle = '#dfe6ee'; ctx.font = '10px Segoe UI';
+      ctx.fillText('RELOADING', barX + 8, ammoY + 5);
+    } else {
+      ctx.fillStyle = '#8b93a3'; ctx.font = '12px Segoe UI';
+      ctx.fillText(`Ammo: ${p.ammo}/${p.stats.magazineSize}`, barX, ammoY + 8);
+    }
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#e0c04b'; ctx.font = '16px Segoe UI';
+    ctx.fillText(`$ ${p.money}`, this.canvas.width - 20, 26);
+    ctx.fillStyle = '#8b93a3'; ctx.font = '14px Segoe UI';
+    const remaining = Math.max(0, this.waveManager.totalToSpawn - this.waveManager.spawned) + this.enemies.length;
+    ctx.fillText(`Wave ${this.waveManager.waveNumber} \u2014 Enemies left: ${remaining}`, this.canvas.width - 20, 48);
+
+    const dashReady = p.dashCooldownTimer <= 0;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = dashReady ? '#5fa8d9' : '#3a4150';
+    ctx.beginPath(); ctx.arc(34, this.canvas.height - 34, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0b0d12'; ctx.font = '10px Segoe UI'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('DASH', 34, this.canvas.height - 34);
+    ctx.textAlign = 'left';
+  }
+
+  drawTitleBlock(ctx, title, subtitle, y){
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#dfe6ee';
+    ctx.font = 'bold 46px Segoe UI, sans-serif';
+    ctx.fillText(title, this.canvas.width / 2, y);
+    if(subtitle){
+      ctx.fillStyle = '#8b93a3';
+      ctx.font = '16px Segoe UI, sans-serif';
+      ctx.fillText(subtitle, this.canvas.width / 2, y + 32);
+    }
+    ctx.textAlign = 'left';
+  }
+
+  drawMainMenu(ctx){
+    this.drawTitleBlock(ctx, 'VOIDBREAK', 'A bullet-hell survival shooter', this.canvas.height / 2 - 120);
+    this.mainMenu.draw(ctx);
+
+    const lines = [
+      'Move: WASD / Arrow Keys / Mouse      Aim: Mouse',
+      'Shoot: Left Click / Z / Enter (hold)      Dash: Space / Shift',
+      'Navigate menus: WASD / Arrows      Confirm: Left Click / Z / Enter      Pause: Esc',
+    ];
+    ctx.textAlign = 'center'; ctx.fillStyle = '#5f6675'; ctx.font = '13px Segoe UI, sans-serif';
+    let ly = this.canvas.height - 90;
+    for(const line of lines){ ctx.fillText(line, this.canvas.width / 2, ly); ly += 20; }
+    ctx.textAlign = 'left';
+  }
+
+  drawShop(ctx){
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.drawTitleBlock(ctx, 'WAVE COMPLETE', `Money available: $${this.player.money}`, 90);
+    this.shopMenu.draw(ctx);
+  }
+
+  drawPauseOverlay(ctx){
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.drawTitleBlock(ctx, 'PAUSED', null, this.canvas.height / 2 - 100);
+    this.pauseMenu.draw(ctx);
+  }
+
+  drawGameOver(ctx){
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.drawTitleBlock(
+      ctx, 'YOU FELL', `Reached Wave ${this.waveManager.waveNumber}  \u00B7  Money earned: $${this.totalMoneyEarned}`,
+      this.canvas.height / 2 - 90
+    );
+    this.gameOverMenu.draw(ctx);
+  }
+
+  render(){
+    const ctx = this.ctx;
+    ctx.save();
+    this.drawBackground(ctx);
+
+    const worldVisible = this.state === 'playing' || this.state === 'shop' || this.state === 'paused';
+    if(worldVisible && this.player){
+      const shake = this.vfx.getShakeOffset();
+      ctx.save();
+      ctx.translate(shake.x, shake.y);
+      for(const hz of this.hazards) hz.draw(ctx);
+      for(const c of this.collectibles) c.draw(ctx);
+      for(const e of this.enemies) e.draw(ctx);
+      for(const p of this.playerProjectiles) p.draw(ctx);
+      for(const p of this.enemyProjectiles) p.draw(ctx);
+      this.player.draw(ctx);
+      this.vfx.draw(ctx);
+      ctx.restore();
+      this.drawHUD(ctx);
+    }
+
+    if(this.state === 'mainmenu') this.drawMainMenu(ctx);
+    if(this.state === 'shop') this.drawShop(ctx);
+    if(this.state === 'paused') this.drawPauseOverlay(ctx);
+    if(this.state === 'gameover') this.drawGameOver(ctx);
+
+    this.vfx.drawScreenFlash(ctx, this.canvas.width, this.canvas.height);
+    ctx.restore();
+  }
+
+  gameLoop(timestamp){
+    if(!this.lastTime) this.lastTime = timestamp;
+    let dt = (timestamp - this.lastTime) / 1000;
+    this.lastTime = timestamp;
+    dt = Math.min(dt, 1 / 30); // clamp to avoid huge steps after a tab switch
+
+    this.update(dt);
+    this.render();
+    this.input.endFrame();
+
+    requestAnimationFrame(this._loop);
+  }
+}
+
+/* =========================================================================
+   BOOTSTRAP
+   ========================================================================= */
+window.addEventListener('DOMContentLoaded', () => { new Game(); });
+</script>
+</body>
+</html>
