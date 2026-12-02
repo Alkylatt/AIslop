@@ -12,10 +12,9 @@
   --head:"Arial Black","Helvetica Neue",Helvetica,Arial,sans-serif;
   --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,Menlo,monospace;
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;min-height:100%}
 body{background:var(--bg);color:var(--fg);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;display:flex;justify-content:center;overflow-x:hidden}
-/* blueprint background: drifting grid (very slow), static diagonal hatching, scanlines */
 #grid{position:fixed;inset:-40px;z-index:0;pointer-events:none;
   background:
    linear-gradient(var(--line2) 1px,transparent 1px) 0 0/40px 40px,
@@ -26,6 +25,8 @@ body{background:var(--bg);color:var(--fg);font-family:"Helvetica Neue",Helvetica
 @keyframes drift{to{transform:translate(40px,40px)}}
 #hatch{position:fixed;inset:0;z-index:0;pointer-events:none;background:repeating-linear-gradient(45deg,rgba(154,163,171,.035) 0 1px,transparent 1px 8px)}
 #scan{position:fixed;inset:0;z-index:2;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px)}
+/* animated "instrument panels" that appear behind the game when the ring nears capacity */
+#bgui{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
 
 /* ===== capacity alarm: escalates at 16 / 17 / 18 items (data-alarm = 1 / 2 / 3) ===== */
 #alarm{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;
@@ -55,7 +56,7 @@ body[data-alarm="3"] #orbit{animation:ringp .55s steps(1) infinite;border-color:
 @keyframes ringp{0%,100%{box-shadow:inset 0 0 20px rgba(255,122,69,.1)}50%{box-shadow:inset 0 0 70px rgba(255,122,69,.4)}}
 @keyframes shake{0%,100%{transform:translate(0,0)}20%{transform:translate(-1.5px,1px)}40%{transform:translate(1.5px,-1px)}60%{transform:translate(-1px,-1.5px)}80%{transform:translate(1px,1.5px)}}
 
-/* ===== blinking warning window in the middle of the ring (severity 1-3) ===== */
+/* ===== blinking warning window ===== */
 #wwin{position:absolute;left:50%;top:26%;transform:translate(-50%,-50%);z-index:6;pointer-events:none;display:none;
   padding:.7em 1.1em .8em;text-align:center;white-space:nowrap;overflow:hidden;
   background:rgba(11,13,16,.9);border:2px solid var(--c);color:var(--c);--c:var(--warn)}
@@ -89,7 +90,7 @@ header{display:flex;gap:8px}
 .panel b{display:block;font:900 clamp(40px,12vw,64px)/.95 var(--head);letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-top:4px}
 .score{flex:1.5}
 .el{flex:1.1}
-.el .num{position:absolute;left:-.03em;bottom:-.17em;z-index:0;font:900 100px/1 var(--head);letter-spacing:-.07em;color:rgba(53,214,208,.22);pointer-events:none;user-select:none}
+.el .num{position:absolute;left:-.03em;bottom:-.17em;z-index:0;font:900 100px/1 var(--head);letter-spacing:-.07em;color:rgba(53,214,208,.22);pointer-events:none}
 .el .sym{position:relative;z-index:2;margin-top:6px;font:900 clamp(40px,12vw,56px)/1 var(--head);letter-spacing:-.04em}
 .el .nm{position:relative;z-index:2;margin-top:4px;font:700 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--fg)}
 #board{position:relative;width:min(94vw,52vh,520px);aspect-ratio:1;margin:0 auto;touch-action:manipulation;cursor:pointer}
@@ -125,7 +126,7 @@ header{display:flex;gap:8px}
 .atom.m{background:var(--hot);border-color:#ffab8a}
 .atom.c{background:var(--warn);border-color:#fff0a8}
 
-/* ===== Black Plus: rare, so it gets a living look: pulsing halo, spinning energy arc, orbiting spark, flickering glyph ===== */
+/* ===== Black Plus ===== */
 .atom.k{background:#0B0D10;border:2px solid var(--warn);color:var(--warn);isolation:isolate}
 .atom.k::before{content:"";position:absolute;inset:-34%;border-radius:50%;z-index:-1;pointer-events:none;
   background:radial-gradient(circle,transparent 52%,rgba(255,210,63,.4) 62%,rgba(255,210,63,0) 72%);animation:khalo 1.6s ease-in-out infinite}
@@ -139,7 +140,6 @@ header{display:flex;gap:8px}
 @keyframes khalo{0%,100%{transform:scale(.85);opacity:.5}50%{transform:scale(1.1);opacity:1}}
 @keyframes kspin{to{transform:rotate(360deg)}}
 @keyframes kglyph{0%,100%{color:var(--warn);transform:scale(1)}50%{color:#fff;transform:scale(1.18)}}
-/* Black Plus effects on the board */
 .sw{position:absolute;width:11.5%;aspect-ratio:1;border:2px solid;border-radius:50%;pointer-events:none;z-index:3}
 .bfl{position:absolute;inset:-5%;border-radius:50%;pointer-events:none;z-index:3;background:radial-gradient(circle,rgba(255,240,168,.5),rgba(255,210,63,.12) 45%,transparent 65%)}
 
@@ -175,12 +175,10 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .card dd{margin:0;text-align:right;font:900 18px var(--head)}
 .card .btns{position:relative}
 
-/* ===== Game over: nuclear flash + expanding shock rings ===== */
+/* ===== Game over ===== */
 #nuke{position:fixed;inset:0;z-index:30;background:#fff;opacity:0;overflow:hidden}
 #nuke.go{animation:nflash .22s ease-out forwards}
-#nuke.out{animation:nout 1.5s ease-in forwards}
 @keyframes nflash{to{opacity:1}}
-@keyframes nout{from{opacity:1}to{opacity:0}}
 #nuke .nc{position:absolute;left:50%;top:50%;width:14vmax;height:14vmax;margin:-7vmax 0 0 -7vmax;border-radius:50%;
   background:radial-gradient(circle,#fff 0 30%,#FFD23F 46%,#ff7a45 62%,rgba(255,122,69,0) 72%);animation:ncore 2.4s ease-out both}
 @keyframes ncore{0%{transform:scale(0);opacity:1}60%{opacity:1}100%{transform:scale(11);opacity:0}}
@@ -188,6 +186,12 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #nuke .nr.r1{border-color:#FFD23F;border-width:.4vmax}
 #nuke .nr.r2{border-color:#2b2f36;border-width:1.1vmax}
 @keyframes nring{0%{transform:scale(0);opacity:1}80%{opacity:.8}100%{transform:scale(9);opacity:0}}
+#overov{z-index:40;background:rgba(0,0,0,.8)}
+#overov .card{max-width:600px}
+#overov .rep{margin:4px 0 14px;padding:12px 14px;background:rgba(11,13,16,.7);border:1px solid var(--line);border-left:3px solid var(--hot)}
+#overov .rep h3{margin:0 0 8px;font:900 14px var(--head);letter-spacing:.06em;text-transform:uppercase;color:var(--warn)}
+#overov .rep .rl{margin:4px 0;font-size:13px;line-height:1.5;color:#c9ced4}
+#overov .rep .rl b{display:inline;font:700 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--hot)}
 
 @media(prefers-reduced-motion:reduce){
   #grid{animation:none}
@@ -236,6 +240,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <body>
 <div id="grid" aria-hidden="true"></div>
 <div id="hatch" aria-hidden="true"></div>
+<canvas id="bgui" aria-hidden="true"></canvas>
 <div id="scan" aria-hidden="true"></div>
 <div id="alarm" aria-hidden="true"></div>
 <div id="warn" role="status" aria-live="polite"></div>
@@ -272,8 +277,9 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
   <li>Click or tap an empty space between two atoms to insert it.</li>
   <li>The ring expands to make room, then settles back into place.</li>
   <li>The small window below the ring shows the next item.</li>
-  <li>Spawned elements stay below the highest one you have reached in the current run, and never fall under half of it (Hydrogen and Helium can always appear while you are still low).</li>
-  <li>The ring holds a maximum of <b>18</b> items. Warnings escalate at 16, 17 and 18. If a 19th item cannot be removed by reactions, the ring goes critical and the game ends.</li>
+  <li>Spawned elements stay below the highest one you have reached, and never fall under half of it, unless a lighter atom already sits on the ring (then that atom is the floor).</li>
+  <li>A Plus or Minus is guaranteed at least once every 15 placements.</li>
+  <li>The ring holds a maximum of <b>18</b> items. Warnings escalate at 16, 17 and 18 and the instruments go haywire. If a 19th item cannot be removed by reactions, the ring detonates.</li>
  </ul>
 
  <section class="s-plus">
@@ -333,34 +339,47 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 <div class="ov" id="overov" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="ot">
  <h2 id="ot">Game over</h2>
- <p>The unstable ring exceeded 18 atoms and detonated.</p>
+ <div class="rep" id="rep"></div>
  <dl id="stats"></dl>
  <div class="btns"><button class="b" id="again">Play Again</button></div>
 </div></div>
 
 <script>
 "use strict";
-/* ============ CONFIGURATION ============
- Tweak these to tune difficulty. */
+/* ============ CONFIGURATION ============ */
 const CONFIG={
   crowdThreshold:15,     // "crowded" means MORE than this many items on the ring
-  crowdPlusChance:0.22,  // chance per drawn item to be a Plus while crowded (extra on top of the normal schedule)
-  crowdMinusChance:0.18  // chance per drawn item to be a Minus while crowded (only if an atom can be picked up)
+  crowdPlusChance:0.22,  // chance per drawn item to be a Plus while crowded
+  crowdMinusChance:0.18, // chance per drawn item to be a Minus while crowded
+  pmCountdown:15         // guaranteed Plus/Minus: counter resets to this, drops 1 per placement, 0 forces one
 };
 
 /* ============ DATA ============ */
 const RAW="H Hydrogen,He Helium,Li Lithium,Be Beryllium,B Boron,C Carbon,N Nitrogen,O Oxygen,F Fluorine,Ne Neon,Na Sodium,Mg Magnesium,Al Aluminum,Si Silicon,P Phosphorus,S Sulfur,Cl Chlorine,Ar Argon,K Potassium,Ca Calcium,Sc Scandium,Ti Titanium,V Vanadium,Cr Chromium,Mn Manganese,Fe Iron,Co Cobalt,Ni Nickel,Cu Copper,Zn Zinc,Ga Gallium,Ge Germanium,As Arsenic,Se Selenium,Br Bromine,Kr Krypton,Rb Rubidium,Sr Strontium,Y Yttrium,Zr Zirconium,Nb Niobium,Mo Molybdenum,Tc Technetium,Ru Ruthenium,Rh Rhodium,Pd Palladium,Ag Silver,Cd Cadmium,In Indium,Sn Tin,Sb Antimony,Te Tellurium,I Iodine,Xe Xenon,Cs Cesium,Ba Barium,La Lanthanum,Ce Cerium,Pr Praseodymium,Nd Neodymium,Pm Promethium,Sm Samarium,Eu Europium,Gd Gadolinium,Tb Terbium,Dy Dysprosium,Ho Holmium,Er Erbium,Tm Thulium,Yb Ytterbium,Lu Lutetium,Hf Hafnium,Ta Tantalum,W Tungsten,Re Rhenium,Os Osmium,Ir Iridium,Pt Platinum,Au Gold,Hg Mercury,Tl Thallium,Pb Lead,Bi Bismuth,Po Polonium,At Astatine,Rn Radon,Fr Francium,Ra Radium,Ac Actinium,Th Thorium,Pa Protactinium,U Uranium,Np Neptunium,Pu Plutonium,Am Americium,Cm Curium,Bk Berkelium,Cf Californium,Es Einsteinium,Fm Fermium,Md Mendelevium,No Nobelium,Lr Lawrencium,Rf Rutherfordium,Db Dubnium,Sg Seaborgium,Bh Bohrium,Hs Hassium,Mt Meitnerium,Ds Darmstadtium,Rg Roentgenium,Cn Copernicium,Nh Nihonium,Fl Flerovium,Mc Moscovium,Lv Livermorium,Ts Tennessine,Og Oganesson";
 const EL=RAW.split(",").map((s,i)=>{const[sym,name]=s.split(" ");return{z:i+1,sym,name}});
-const TAU=Math.PI*2, MAXN=18, R=40, MAXZ=118;   // MAXN = max items the ring may hold
-const hue=z=>(z*137.508)%360;                    // golden-angle hues: distinct yet harmonious
+/* standard atomic masses (u), index = atomic number - 1 */
+const MASS=[1.008,4.0026,6.94,9.0122,10.81,12.011,14.007,15.999,18.998,20.180,
+22.990,24.305,26.982,28.085,30.974,32.06,35.45,39.948,39.098,40.078,
+44.956,47.867,50.942,51.996,54.938,55.845,58.933,58.693,63.546,65.38,
+69.723,72.630,74.922,78.971,79.904,83.798,85.468,87.62,88.906,91.224,
+92.906,95.95,98,101.07,102.91,106.42,107.87,112.41,114.82,118.71,
+121.76,127.60,126.90,131.29,132.91,137.33,138.91,140.12,140.91,144.24,
+145,150.36,151.96,157.25,158.93,162.50,164.93,167.26,168.93,173.05,
+174.97,178.49,180.95,183.84,186.21,190.23,192.22,195.08,196.97,200.59,
+204.38,207.2,208.98,209,210,222,223,226,227,232.04,
+231.04,238.03,237,244,243,247,247,251,252,257,
+258,259,266,267,268,269,270,277,278,281,
+282,285,286,289,290,293,294,294];
+const CORE_MASS=MASS[117]*2;                     // a Stellar Core is two fused Oganesson atoms
+const TAU=Math.PI*2, MAXN=18, R=40, MAXZ=118;
+const hue=z=>(z*137.508)%360;
 const $=id=>document.getElementById(id);
 const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const board=$("board"), gaps=[];
 let uid=0;
 
-/* ============ ELECTRON SHELL DIAGRAM ============
- Shell occupancy from the Madelung filling order (idealised, ignores rare exceptions). */
+/* ============ ELECTRON SHELL DIAGRAM ============ */
 const SUB=[[1,0],[2,0],[2,1],[3,0],[3,1],[4,0],[3,2],[4,1],[5,0],[4,2],[5,1],[6,0],[4,3],[5,2],[6,1],[7,0],[5,3],[6,2],[7,1]];
 const orbCache={};
 function shells(z){
@@ -383,29 +402,32 @@ function orbSVG(z){
   return orbCache[z]=`<svg class="orb" viewBox="-50 -50 100 100" aria-hidden="true">${g}</svg>`;
 }
 
-/* ============ PERSISTENCE ============ */
-let best=0;
-try{best=+localStorage.getItem("atomRingBest")||0}catch(e){}
-function saveBest(){ if(S.score>best){best=S.score;try{localStorage.setItem("atomRingBest",best)}catch(e){}} }
+/* ============ PERSISTENCE ============
+ The highscore record stores the whole stats of the BEST run (not the current one). */
+let rec=null;
+try{rec=JSON.parse(localStorage.getItem("atomRingBestRun")||"null")}catch(e){}
+if(!rec||typeof rec.score!=="number"){
+  let old=0; try{old=+localStorage.getItem("atomRingBest")||0}catch(e){}
+  rec={score:old,hi:1,moves:0,fus:0,chain:0,og:0,core:0};
+}
+function saveBest(){
+  if(S.score>rec.score){
+    rec={score:S.score,hi:S.hi,moves:S.moves,fus:S.fus,chain:S.chain,og:S.og,core:S.core};
+    try{localStorage.setItem("atomRingBestRun",JSON.stringify(rec))}catch(e){}
+  }
+}
 
-/* ============ STATE ============
- ring: ordered array of items (the ring is circular). Item: {id,t,n,a,ta,el,dead,to}
-   t: 'a' atom (n = atomic number) | '+' plus | 'b' black plus | 'c' stellar core
- cur / q[0]: upcoming items {t,n} ('-' = Minus, never placed on the ring). cur is shown in the ring centre.
- placed: true from the moment cur is put on the ring until advance() draws the next item,
-         so the centre never shows an item that is already on the ring.
- Turn flow: place item in a gap -> resolve() chain loop -> game-over check (>18 items) -> advance.
- Minus flow: pick up ring atom -> it becomes the current item (held) -> place it, or convert to Plus. */
-let S, warnKey="", nukeT=[];
+/* ============ STATE ============ */
+let S, warnKey="", nukeT=[], alarmLv=0;
 const mk=(t,n,a)=>({id:++uid,t,n,a,ta:a,el:null,dead:false,to:null});
 function layout(){ const n=S.ring.length; S.ring.forEach((it,i)=>it.ta=-Math.PI/2+TAU*i/n); }
 function newGame(){
   clearNuke();
   board.querySelectorAll(".item,.fl,.sp,.sw,.bfl").forEach(e=>e.remove());
   S={ring:[],dead:[],score:0,moves:0,hi:1,fus:0,chain:0,og:0,core:0,held:false,fresh:false,placed:false,busy:false,over:false,cur:null,q:[],hover:-1,
+     pc:CONFIG.pmCountdown,
      c:{p:0,m:0,b:0,tp:ri(5,7),tm:ri(12,18),tb:ri(25,40)}};
-  // start: 6 atoms, each randomly Hydrogen (1) or Helium (2); highest element follows what is on the ring
-  for(let i=0;i<6;i++) S.ring.push(mk("a",ri(1,2),0));
+  for(let i=0;i<6;i++) S.ring.push(mk("a",ri(1,2),0));   // start: 6 atoms, H or He
   S.hi=Math.max(...S.ring.map(x=>x.n));
   layout(); S.ring.forEach(it=>it.a=it.ta);
   S.cur=gen(); S.q=[gen()];
@@ -414,27 +436,34 @@ function newGame(){
 
 /* ============ ITEM GENERATION ============ */
 function genAtom(tight){
-  // Spawn window: lowest = half of the highest element reached (rounded down, at least H),
-  // highest = one below the highest reached (but H and He are always allowed as the two lowest elements).
-  const lo=Math.max(1,Math.floor(S.hi/2));
+  let lo=Math.max(1,Math.floor(S.hi/2));
+  const ringMin=Math.min(...S.ring.filter(x=>x.t==="a").map(x=>x.n));
+  if(ringMin<lo) lo=ringMin;
   const up=Math.min(MAXZ,Math.max(2,S.hi-1));
   const ws=[]; let tot=0;
   for(let n=lo;n<=up;n++){
     const d=S.hi-n; let w;
     if(d<=1) w=1.5; else if(d<=8) w=6; else w=6*Math.pow(.5,d-8);
-    if(n===1) w=Math.max(w,4);                           // hydrogen stays common while it is in range
-    if(tight) w*=n<=Math.max(2,S.hi-4)?2:.5;             // favour low atoms on a crowded ring
+    if(n===1) w=Math.max(w,4);
+    if(tight) w*=n<=Math.max(2,S.hi-4)?2:.5;
     ws.push(w); tot+=w;
   }
   let r=Math.random()*tot;
   for(let i=0;i<ws.length;i++){ if((r-=ws[i])<=0) return lo+i; }
   return lo;
 }
-function gen(){
+const pickable=()=>S.ring.some(x=>x.t==="a"||x.t==="c");
+function forcedPM(){
+  const c=S.c;
+  if(pickable()&&Math.random()<.4){c.m=0;c.tm=ri(12,18);return{t:"-"}}
+  c.p=0;c.tp=ri(5,7);return{t:"+"};
+}
+function gen0(){
   const c=S.c; c.p++;c.m++;c.b++;
-  const crowded=S.ring.length>CONFIG.crowdThreshold;     // more than 15 items by default
+  const crowded=S.ring.length>CONFIG.crowdThreshold;
+  if(S.pc<=0) return forcedPM();
   if(c.b>=c.tb){c.b=0;c.tb=ri(25,40);return{t:"b"}}
-  if(crowded){                                           // boosted Plus / Minus odds while crowded
+  if(crowded){
     const r=Math.random();
     if(r<CONFIG.crowdPlusChance){c.p=0;c.tp=ri(5,7);return{t:"+"}}
     if(r<CONFIG.crowdPlusChance+CONFIG.crowdMinusChance&&pickable()){c.m=0;c.tm=ri(12,18);return{t:"-"}}
@@ -443,19 +472,13 @@ function gen(){
   if(c.p>=c.tp){c.p=0;c.tp=ri(5,7);return{t:"+"}}
   return{t:"a",n:genAtom(crowded||S.ring.length>=14)};
 }
-const pickable=()=>S.ring.some(x=>x.t==="a"||x.t==="c");
+function gen(){ const it=gen0(); if(it.t==="+"||it.t==="-") S.pc=CONFIG.pmCountdown; return it; }
 function advance(){
   S.cur=S.q.shift(); S.q.push(gen());
-  if(S.cur.t==="-"&&!pickable()) S.cur={t:"a",n:genAtom(true)}; // Minus with nothing to pick up is swapped
+  if(S.cur.t==="-"&&!pickable()) S.cur={t:"a",n:genAtom(true)};
 }
 
-/* ============ REACTION RULES ============
- Plus:       both neighbours identical atoms (< 118)       -> next element, replaces the 3 items.
- Black Plus: any two atoms                                  -> max(a,b)+3 (cap 118); 118+118 -> Stellar Core.
- Chain:      a freshly fused atom whose LEFT and RIGHT neighbours are the same element (whatever the
-             fused atom itself is) -> all three fuse into one atom: highest of the three + 1 (never beyond 118).
- After each fusion the chain rule is checked first for the new atom, then all particles are scanned
- (lowest ring index first), so resolution is deterministic. Chain multiplier = fusion number in sequence. */
+/* ============ REACTION RULES ============ */
 function find(){
   const ring=S.ring,n=ring.length; if(n<3) return null;
   for(let s=0;s<n;s++){
@@ -472,7 +495,7 @@ function triple(last){
   const ring=S.ring,n=ring.length,i=ring.indexOf(last);
   if(n<3||i<0||last.dead||last.t!=="a") return null;
   const L=ring[(i+n-1)%n], Rr=ring[(i+1)%n];
-  if(L.t!=="a"||Rr.t!=="a"||L.n!==Rr.n) return null;      // only the two sides must match each other
+  if(L.t!=="a"||Rr.t!=="a"||L.n!==Rr.n) return null;
   const top=Math.max(last.n,L.n);
   if(top>=MAXZ) return null;
   return{mid:last,L,R:Rr,res:top+1};
@@ -484,9 +507,9 @@ async function resolve(){
     k++;
     const black=x.mid.t==="b";
     const ring=S.ring, idx=ring.indexOf(x.mid);
-    const nu=mk(x.core?"c":"a",x.res,x.mid.a);           // new item appears where the middle item was
+    const nu=mk(x.core?"c":"a",x.res,x.mid.a);
     ring.splice(idx,1,nu); ring.splice(ring.indexOf(x.L),1); ring.splice(ring.indexOf(x.R),1);
-    [x.mid,x.L,x.R].forEach(d=>kill(d,nu));              // inputs glide into the new atom and fade
+    [x.mid,x.L,x.R].forEach(d=>kill(d,nu));
     layout(); sync(); nu.el.firstChild.classList.add("merge"); if(black) nu.el.firstChild.classList.add("bm");
     const pts=(x.core?10000:x.res*10)*k;
     S.score+=pts; S.fus++; S.chain=Math.max(S.chain,k);
@@ -518,17 +541,19 @@ async function placeAt(g){
   if(S.cur.t==="-") return bad("Minus can't be placed — click an atom on the ring to pick it up.");
   const my=S, n=S.ring.length, ang=gapAngle(g);
   const it=mk(S.cur.t,S.cur.n,ang);
-  S.ring.splice(n===0?0:g+1,0,it);                      // insert between ring[g] and ring[g+1]
+  S.ring.splice(n===0?0:g+1,0,it);
+  S.pc--;
   layout(); S.moves++; S.held=false; S.fresh=false; S.busy=true; msg("");
-  S.placed=true;                                         // hide the centre item immediately
+  S.placed=true;
   sync(); it.el.firstChild.classList.add("pop"); render();
-  if(it.t==="b"){ const[px,py]=pxy(ang); shock(px,py,"#FFD23F",5,0); shock(px,py,"#fff",3,90); } // Black Plus landing
+  if(it.t==="b"){ const[px,py]=pxy(ang); shock(px,py,"#FFD23F",5,0); shock(px,py,"#fff",3,90); }
   await turn(my);
 }
 async function turn(my){
   await resolve(); if(S!==my) return;
-  if(S.ring.length>MAXN) return endGame();               // 19th item still on the ring -> game over
-  advance(); S.placed=false; S.busy=false; saveBest(); render();   // centre shows the NEW item only now
+  if(S.ring.length>MAXN) return endGame();
+  if(S.pc<=0&&S.q[0].t!=="+"&&S.q[0].t!=="-"){ S.q[0]=forcedPM(); S.pc=CONFIG.pmCountdown; }
+  advance(); S.placed=false; S.busy=false; saveBest(); render();
 }
 async function pickup(id){
   const my=S; if(S.busy||S.over||S.cur.t!=="-") return;
@@ -537,7 +562,7 @@ async function pickup(id){
   S.ring.splice(S.ring.indexOf(it),1); kill(it,null);
   S.cur=it.t==="a"?{t:"a",n:it.n}:{t:"c"}; S.held=true; S.fresh=true; S.busy=true; layout();
   msg("Place it between two atoms, or click it in the centre to turn it into a Plus."); render();
-  await resolve(); if(S!==my) return;                    // closing the gap may complete a waiting Plus
+  await resolve(); if(S!==my) return;
   S.busy=false; render();
 }
 function toPlus(){
@@ -549,30 +574,75 @@ function bad(t){
   board.animate([{transform:"translateX(0)"},{transform:"translateX(-6px)"},{transform:"translateX(6px)"},{transform:"translateX(0)"}],{duration:250});
 }
 
-/* ----- game over: rumble, white-out flash, expanding shock rings, then the results card ----- */
+/* ----- game over ----- */
 function clearNuke(){ nukeT.forEach(clearTimeout); nukeT=[]; const n=$("nuke"); if(n) n.remove(); }
 function showOver(){ $("overov").hidden=false; $("again").focus(); }
 function nuke(){
-  if(matchMedia("(prefers-reduced-motion: reduce)").matches){ nukeT.push(setTimeout(showOver,700)); return; }
-  const kf=[]; for(let i=0;i<=12;i++){const m=i*1.1; kf.push({transform:`translate(${(i%2?-1:1)*m}px,${(i%3?1:-1)*m*.7}px)`});}
-  board.animate(kf,{duration:450,easing:"ease-in"});     // core rumble before detonation
+  // 0.5 s pause (core rumble), then the whole screen goes white and STAYS white; the results card
+  // (with its rgba(0,0,0,.8) backdrop) is shown on top of the explosion.
+  const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(!reduce){
+    const kf=[]; for(let i=0;i<=12;i++){const m=i*1.1; kf.push({transform:`translate(${(i%2?-1:1)*m}px,${(i%3?1:-1)*m*.7}px)`});}
+    board.animate(kf,{duration:500,easing:"ease-in"});
+  }
   nukeT.push(setTimeout(()=>{
-    const n=document.createElement("div"); n.id="nuke"; n.className="go";
-    let h='<div class="nc"></div>';
-    [0,.3,.6,.9,1.2,1.5].forEach((d,i)=>h+=`<div class="nr r${i%3}" style="animation-delay:${d}s"></div>`);
+    const n=document.createElement("div"); n.id="nuke"; n.className=reduce?"":"go";
+    if(reduce) n.style.opacity=1;
+    let h='';
+    if(!reduce){ h='<div class="nc"></div>'; [0,.3,.6,.9,1.2,1.5].forEach((d,i)=>h+=`<div class="nr r${i%3}" style="animation-delay:${d}s"></div>`); }
     n.innerHTML=h; document.body.appendChild(n);
-    nukeT.push(setTimeout(()=>{ showOver(); n.className="out"; },2600));  // card appears behind, white fades away
-    nukeT.push(setTimeout(()=>n.remove(),4200));
-  },450));
+    nukeT.push(setTimeout(showOver,reduce?100:1300));
+  },500));
+}
+
+/* Blast radius: radius(m) = (0.001 * total atomic mass)^(1/3) * 1667.4 */
+function blastReport(){
+  let mass=0;
+  for(const it of S.ring){ if(it.t==="a") mass+=MASS[it.n-1]; else if(it.t==="c") mass+=CORE_MASS; }
+  const m=Math.cbrt(0.001*mass)*1667.4, m1=m.toFixed(1);
+  let title,rad,yld,txt;
+  if(S.core>=1){
+    title="INCIDENT LOG: PROJECT HELIOS (EXTINCTION-LEVEL EVENT)";
+    rad="20+ Kilometers (Recorded at 48 Kilometers)";
+    yld="> 100 Gigatons (Artificial Stellar Core Annihilation)";
+    txt="At 04:12 UTC, magnetic containment failed on the experimental fusion reactor, causing the compressed plasma core to collapse into a hyper-dense, miniature stellar singularity before undergoing total mass-energy annihilation. A 48-kilometer-wide sphere of bedrock, ocean water, and lower atmosphere was instantaneously converted into incandescent plasma, gouging a magma-filled basin straight through the Earth's crust. The resulting hyper-sonic shockwave stripped the surface clean of all structures and vegetation across a 1,000-kilometer radius. Superheated ejecta rained down globally, igniting planetary firestorms, triggering a magnitude 11 seismic event, and injecting enough vaporized rock and ash into the upper atmosphere to induce a multi-year impact winter.";
+  } else if(m<=100){
+    title="INCIDENT LOG: CONTAINMENT BREACH ALPHA-01"; rad=m1+" Meters";
+    yld="Sub-kiloton / Micro-singular event";
+    txt="Ground Zero is localized entirely within Sub-Level 4 of the testing facility. All laboratory equipment, reinforced blast doors, and concrete pillars within an 85-meter radius were instantaneously converted into superheated plasma, leaving behind a smooth, vitrified crater. Beyond the 100-meter mark, structural damage drops off sharply—corridors suffer scorched paint, shattered observation glass, and ruptured sprinklers, but the upper floors of the facility remain completely intact.";
+  } else if(m<=500){
+    title="INCIDENT LOG: SECTOR 7 INDUSTRIAL ANOMALY"; rad=m1+" Meters";
+    yld="~15 – 500 Kilotons (Tactical to Strategic Fission)";
+    txt="A 450-meter fireball consumed the entire chemical refinery and surrounding dockyards, leaving no physical debris inside the core perimeter. Outside the vaporization zone, a massive shockwave flattened all industrial warehouses out to 2 kilometers. Severe thermal radiation ignited simultaneous fires across the waterfront district, and the resulting 5 psi blast wave collapsed residential neighborhoods up to 11 kilometers away.";
+  } else if(m<=1000){
+    title="INCIDENT LOG: OPERATION DEEP-CRATER"; rad=m1+" Meters";
+    yld="~1 – 5 Megatons (Thermonuclear)";
+    txt="The central downtown district—spanning a 900-meter radius—has ceased to exist, replaced by a glowing, fused-glass depression. Beyond the fireball, extreme overpressure stripped steel-framed skyscrapers down to their twisted skeletons out to 4 kilometers. Suburbs 15 kilometers away were leveled by hurricane-force blast winds, and an expanding firestorm has engulfed the entire metropolitan valley, severing all regional power and transit grids.";
+  } else if(m<=2000){
+    title="INCIDENT LOG: OPERATION IRON-SHATTER"; rad=m1+" Meters (Recorded at 1.6 Kilometers)";
+    yld="~10 – 40 Megatons (Heavy Thermonuclear)";
+    txt="A 1.6-kilometer fireball instantly vaporized the entire naval shipyard, surrounding dry docks, and coastal fortifications down to the harbor floor. Outside the vaporization perimeter, overpressure exceeding 20 psi flattened reinforced concrete bunkers out to 7 kilometers. An intense thermal pulse ignited widespread fires across neighboring municipalities 35 kilometers away, while the resulting 5 psi blast wave collapsed residential structures across a 45-kilometer radius.";
+  } else if(m<=3500){
+    title="INCIDENT LOG: CATACLYSM PROTOCOL-09"; rad=m1+" Meters (Recorded at 2.9 Kilometers)";
+    yld="~50 – 150 Megatons (Tsar-Class Strategic Event)";
+    txt="Complete vaporization occurred across a 2.9-kilometer radius, erasing the entire mountain test complex and carving a massive, molten-lined basin directly into the granite ridge. Beyond the fireball, hyper-velocity blast winds stripped forests to bare soil and pulverized concrete infrastructure out to 25 kilometers. Severe structural collapse extended past 75 kilometers, while the atmospheric shockwave shattered glass windows and triggered third-degree thermal burns nearly 120 kilometers from Ground Zero.";
+  } else {
+    title="INCIDENT LOG: METROPOLIS EXTINCTION EVENT"; rad=(m/1000).toFixed(2)+" Kilometers";
+    yld="~10 – 500 Megatons (Ultra-High Thermonuclear)";
+    txt="A 3.8-kilometer fireball erased the entire urban core, vaporizing bedrock, subway tunnels, and riverbeds down to a depth of hundreds of meters. Outside the core, shockwaves exceeding 20 psi pulverized concrete infrastructure across a 30-kilometer radius. Massive pyroclastic dust plumes have blotted out sunlight across the state, while broken windows, flash burns, and seismic tremors were recorded over 150 kilometers from Ground Zero.";
+  }
+  return `<h3>${title}</h3><div class="rl"><b>Vaporization Radius:</b> ${rad}</div><div class="rl"><b>Estimated Yield:</b> ${yld}</div><div class="rl"><b>Field Report:</b> ${txt}</div>`;
 }
 function endGame(){
-  S.over=true; render();
+  S.over=true; saveBest(); render();
+  $("rep").innerHTML=blastReport();
   const st=[["Final score",S.score.toLocaleString()],["Highest element",EL[S.hi-1].sym+" — "+EL[S.hi-1].name+" ("+S.hi+")"],["Fusions",S.fus],["Longest chain",S.chain],["Oganesson created",S.og],["Stellar Cores created",S.core]];
   $("stats").innerHTML=st.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join("");
   nuke();
 }
-function showHS(){ // best score + move count live behind the Highscore button
-  const st=[["Best score",Math.max(best,S.score).toLocaleString()],["Current score",S.score.toLocaleString()],["Moves",S.moves],["Highest element",EL[S.hi-1].sym+" "+S.hi]];
+function showHS(){ // stats of the best run ever recorded
+  const e=EL[Math.min(MAXZ,Math.max(1,rec.hi))-1];
+  const st=[["Best score",rec.score.toLocaleString()],["Highest element",`${e.sym} - ${e.name} (${e.z})`],["Moves",rec.moves],["Fusions",rec.fus],["Longest chain",rec.chain],["Oganesson created",rec.og],["Stellar Cores created",rec.core]];
   $("hsl").innerHTML=st.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join("");
   $("hsov").hidden=false; $("hsclose").focus();
 }
@@ -594,9 +664,8 @@ function updateTop(){
   $("sc").textContent=S.score.toLocaleString();
   const e=EL[S.hi-1];
   $("hiz").textContent=e.z; $("his").textContent=e.sym; $("hin").textContent=e.name;
-  // Capacity alarm: 16 items = level 1 (3 dots), 17 = level 2 (2 dots), 18 = level 3 (1 dot).
-  // Rebuilt only when the level changes so the CSS animations are not restarted every frame.
   const n=S.ring.length, k=(!S.over&&n>=16&&n<=MAXN)?19-n:0, lv=k?4-k:0;
+  alarmLv=lv;                                            // drives the background instrument panels
   if(String(lv)!==warnKey){
     warnKey=String(lv);
     $("warn").innerHTML=lv?'<i class="hz"></i>'+"<span></span>".repeat(k):"";
@@ -610,7 +679,7 @@ function updateTop(){
 }
 const pxy=a=>[50+R*Math.cos(a),50+R*Math.sin(a)];
 function setPos(it){ if(!it.el) return; const[x,y]=pxy(it.a); it.el.style.left=x+"%"; it.el.style.top=y+"%"; }
-function sync(){ // create DOM for new ring items
+function sync(){
   for(const it of S.ring) if(!it.el){
     const el=document.createElement("button");
     el.className="item"; el.dataset.id=it.id; el.innerHTML=atomHTML(it); el.setAttribute("aria-label",nameOf(it));
@@ -629,7 +698,7 @@ function render(){
   updateTop();
   const nx=S.q[0], cur=S.cur;
   const c=$("center");
-  if(S.placed){                                          // item is already on the ring: show nothing in the centre
+  if(S.placed){
     c.classList.remove("held"); c.innerHTML="";
   } else {
     const canPlus=S.held&&S.fresh&&!S.busy&&!S.over;
@@ -643,7 +712,7 @@ function render(){
 }
 
 /* ----- effects ----- */
-function burst(x,y,cols,n,spread){ // diamond particles flying outward
+function burst(x,y,cols,n,spread){
   for(let i=0;i<n;i++){
     const d=document.createElement("span");d.className="sp";
     d.style.cssText=`left:${x}%;top:${y}%;background:${cols[i%cols.length]}`;board.appendChild(d);
@@ -651,7 +720,7 @@ function burst(x,y,cols,n,spread){ // diamond particles flying outward
     d.animate([{transform:"translate(-50%,-50%) rotate(45deg)",opacity:1},{transform:`translate(calc(-50% + ${Math.cos(a)*r}px),calc(-50% + ${Math.sin(a)*r}px)) rotate(45deg) scale(.2)`,opacity:0}],{duration:650,easing:"ease-out"}).onfinish=()=>d.remove();
   }
 }
-function shock(x,y,col,max,delay){ // expanding ring
+function shock(x,y,col,max,delay){
   const d=document.createElement("div");d.className="sw";d.style.cssText=`left:${x}%;top:${y}%;border-color:${col}`;board.appendChild(d);
   d.animate([{transform:"translate(-50%,-50%) scale(.2)",opacity:1},{transform:`translate(-50%,-50%) scale(${max})`,opacity:0}],{duration:750,delay,easing:"ease-out",fill:"backwards"}).onfinish=()=>d.remove();
 }
@@ -659,21 +728,133 @@ function float(x,y,t,chain,dy){
   const f=document.createElement("div");f.className="fl"+(chain?" chain":"");f.textContent=t;
   f.style.left=x+"%";f.style.top=`calc(${y}% + ${dy}px)`;board.appendChild(f);setTimeout(()=>f.remove(),1600);
 }
-function bfx(x,y){ // Black Plus fusion: flash, triple shockwave, dense gold/white/violet burst
+function bfx(x,y){
   const fl=document.createElement("div");fl.className="bfl";board.appendChild(fl);
   fl.animate([{opacity:.95},{opacity:0}],{duration:520,easing:"ease-out"}).onfinish=()=>fl.remove();
   shock(x,y,"#FFD23F",8,0); shock(x,y,"#fff",5,110); shock(x,y,"#9a7bff",11,220);
   burst(x,y,["#FFD23F","#fff","#ffefa8","#9a7bff"],28,100);
   float(x,y,"BLACK FUSION",true,-46);
 }
-function fx(x,y,h,text,k,black){ // particle burst + floating score; chain banner for k>=2
+function fx(x,y,h,text,k,black){
   burst(x,y,[`hsl(${h} 60% 65%)`],10,55);
   float(x,y,text,false,0); if(k>=2) float(x,y,"CHAIN ×"+k,true,-24);
   if(black) bfx(x,y);
 }
 
+/* ============ ALARM INSTRUMENT PANELS (canvas, behind the game UI) ============
+ Fades in at 16+ items. Oscilloscope waves with rising frequency, equaliser bars and a line chart
+ that run off the chart (clipped at the panel edge), blinking warning triangles and flickering readouts.
+ Severity (alarmLv 1-3) scales speed, amplitude, blink rate and colour. */
+const bgc=$("bgui"), bx=bgc.getContext("2d");
+let BW=0,BH=0,alarmI=0,hist=[],histT=0,cleared=true;
+function bgsize(){BW=bgc.width=innerWidth;BH=bgc.height=innerHeight}
+addEventListener("resize",bgsize); bgsize();
+const rnd=k=>{const s=Math.sin(k*12.9898)*43758.5453;return s-Math.floor(s)};
+const MONO="700 9px ui-monospace,Consolas,monospace";
+function pnl(x,y,w,h,label,col){
+  bx.save();
+  bx.fillStyle="rgba(11,13,16,.55)"; bx.fillRect(x,y,w,h);
+  bx.strokeStyle=col; bx.lineWidth=1; bx.strokeRect(x+.5,y+.5,w-1,h-1);
+  bx.globalAlpha*=.25; bx.beginPath();
+  for(let gx=x+w/6;gx<x+w;gx+=w/6){bx.moveTo(gx,y+14);bx.lineTo(gx,y+h)}
+  for(let gy=y+14+(h-14)/4;gy<y+h;gy+=(h-14)/4){bx.moveTo(x,gy);bx.lineTo(x+w,gy)}
+  bx.stroke(); bx.restore();
+  bx.fillStyle=col; bx.font=MONO; bx.fillText(label,x+5,y+10);
+}
+function clipIn(x,y,w,h){bx.save();bx.beginPath();bx.rect(x,y+14,w,h-14);bx.clip()}
+function wave(x,y,w,h,t,f,amp,col){
+  clipIn(x,y,w,h);
+  const cy=y+14+(h-14)/2, half=(h-14)/2;
+  bx.strokeStyle=col; bx.lineWidth=1.5; bx.beginPath();
+  for(let i=0;i<=w;i+=2){
+    const u=i/w, v=Math.sin(u*f*TAU+t*6)+.5*Math.sin(u*f*2.7*TAU-t*9)+.3*Math.sin(u*f*7*TAU+t*20);
+    const yy=cy-v*amp*half; i?bx.lineTo(x+i,yy):bx.moveTo(x+i,yy);
+  }
+  bx.stroke(); bx.restore();
+}
+function bars(x,y,w,h,t,sp,col,n){
+  clipIn(x,y,w,h);
+  const bw=w/n, full=h-16;
+  for(let i=0;i<n;i++){
+    const v=(.35+.65*Math.abs(Math.sin(t*sp+i*1.3)))*(.8+alarmI*1.1);   // >1 means off the chart
+    const hh=v*full;
+    bx.fillStyle=v>1?"#ff3b1f":col; bx.fillRect(x+i*bw+2,y+h-hh,bw-4,hh);
+  }
+  bx.restore();
+  if(alarmI>.5&&Math.floor(t*6)%2){bx.fillStyle="#ff3b1f";bx.font=MONO;bx.fillText("OVER RANGE",x+w-62,y+10)}
+}
+function lineChart(x,y,w,h,col){
+  clipIn(x,y,w,h);
+  bx.strokeStyle=col; bx.lineWidth=1.5; bx.beginPath();
+  const step=w/(hist.length-1||1);
+  hist.forEach((v,i)=>{const yy=y+h-v*(h-14); i?bx.lineTo(x+i*step,yy):bx.moveTo(x+i*step,yy)});
+  bx.stroke(); bx.restore();
+}
+function tri(cx,cy,s,col,on){
+  if(!on) return;
+  bx.save(); bx.fillStyle="rgba(11,13,16,.6)"; bx.strokeStyle=col; bx.lineWidth=2.5;
+  bx.beginPath(); bx.moveTo(cx,cy-s); bx.lineTo(cx+s*1.1,cy+s*.8); bx.lineTo(cx-s*1.1,cy+s*.8); bx.closePath(); bx.fill(); bx.stroke();
+  bx.fillStyle=col; bx.font=`900 ${s}px Arial Black,Arial,sans-serif`; bx.textAlign="center"; bx.fillText("!",cx,cy+s*.62);
+  bx.restore();
+}
+function readouts(x,y,t,col){
+  bx.fillStyle=col; bx.font=MONO;
+  const k=Math.floor(t*12), lv=alarmLv||1;
+  const L=[
+    "CORE TEMP  "+Math.floor(3000+rnd(k)*30000*alarmI+alarmI*40000)+" K",
+    "CONTAINMENT "+Math.max(0,Math.floor(100-alarmI*96-rnd(k+3)*4))+" %",
+    "FLUX      "+(rnd(k+7)*9999*alarmI).toFixed(1)+" TW",
+    "PRESSURE  "+(lv>2?"ERR ERR ERR":Math.floor(200+rnd(k+9)*900*alarmI)+" GPa"),
+    "RING DRIFT "+(rnd(k+11)*alarmI*12).toFixed(3)+" rad"
+  ];
+  L.forEach((s,i)=>bx.fillText(s,x,y+i*13));
+}
+function bgframe(tm){
+  const target=alarmLv/3;
+  alarmI+=(target-alarmI)*.06;
+  if(alarmLv===0&&alarmI<.01){ if(!cleared){bx.clearRect(0,0,BW,BH);cleared=true;hist=[]} requestAnimationFrame(bgframe); return; }
+  cleared=false;
+  const t=tm/1000, lv=Math.max(alarmLv,1);
+  const col=lv>=3?"255,59,31":lv===2?"255,122,69":"255,210,63";
+  const C=`rgb(${col})`;
+  bx.clearRect(0,0,BW,BH);
+  bx.globalAlpha=Math.min(1,.2+.6*alarmI);
+  // line chart history: random walk with spikes that leave the chart
+  if(tm-histT>60){
+    histT=tm;
+    hist.push(.35+.2*Math.sin(t*3)+Math.random()*.45*alarmI+(Math.random()<.1*alarmI?1.3:0));
+    if(hist.length>48) hist.shift();
+  }
+  const pw=Math.max(110,Math.min(280,BW*.2)), ph=Math.max(70,Math.min(130,BH*.13)), g=8, x1=10, x2=BW-pw-10, y0=Math.max(34,BH*.06);
+  const f=2+lv*3+alarmI*4, spd=1+lv*.6;
+  // left column
+  pnl(x1,y0,pw,ph,"SIGNAL A // OSC",C);            wave(x1,y0,pw,ph,t*spd,f,.7+alarmI*1.2,C);
+  pnl(x1,y0+ph+g,pw,ph,"FIELD SPECTRUM",C);       bars(x1,y0+ph+g,pw,ph,t,2+lv*1.5,C,10);
+  pnl(x1,y0+2*(ph+g),pw,ph,"CORE LOAD",C);        lineChart(x1,y0+2*(ph+g),pw,ph,C);
+  // right column
+  pnl(x2,y0,pw,ph,"SPECTRUM B",C);                bars(x2,y0,pw,ph,t+1.7,2.5+lv*1.5,C,12);
+  pnl(x2,y0+ph+g,pw,ph,"SIGNAL B // OSC",C);      wave(x2,y0+ph+g,pw,ph,t*spd+3,f*1.6,.6+alarmI*1.5,C);
+  pnl(x2,y0+2*(ph+g),pw,ph,"THERMAL",C);          lineChart(x2,y0+2*(ph+g),pw,ph,C);
+  // bottom ECG strip (frequency climbs with severity)
+  if(BH>520){ pnl(10,BH-52,BW-20,42,"RING INTEGRITY // FREQ "+(f*12).toFixed(0)+" Hz",C); wave(10,BH-52,BW-20,42,t*spd*1.3,f*4,.9+alarmI,C); }
+  // readouts
+  if(BH>380){ readouts(x1+2,y0+3*(ph+g)+10,t,C); readouts(x2+2,y0+3*(ph+g)+10,t+5,C); }
+  // blinking warning triangles, faster blink with severity
+  const rate=2+lv*2.5, s=Math.max(14,Math.min(30,BW*.025));
+  const pts=[[.06,.9],[.94,.9],[.5,.035],[.03,.5],[.97,.5],[.25,.95],[.75,.95]];
+  pts.forEach((p,i)=>{ if(i>2&&lv<2) return; if(i>4&&lv<3) return;
+    tri(BW*p[0],BH*p[1],s,C,Math.floor(t*rate+i*.5)%2===0); });
+  // level 3: flickering glitch bars across the screen
+  if(lv>=3){
+    for(let i=0;i<4;i++){ const k=Math.floor(t*14)+i*17; if(rnd(k)>.55){ bx.fillStyle=`rgba(${col},.12)`; bx.fillRect(0,rnd(k+1)*BH,BW,2+rnd(k+2)*10); } }
+  }
+  bx.globalAlpha=1;
+  requestAnimationFrame(bgframe);
+}
+requestAnimationFrame(bgframe);
+
 /* ============ SETUP / EVENTS ============ */
-for(let i=0;i<MAXN+2;i++){ // pool of gap markers (keyboard focus targets + hover hint)
+for(let i=0;i<MAXN+2;i++){
   const b=document.createElement("button");
   b.className="gap"; b.dataset.g=i; b.style.display="none"; b.setAttribute("aria-label","Place between atoms "+(i+1)+" and "+(i+2));
   b.onclick=e=>{e.stopPropagation();placeAt(i)};
@@ -693,13 +874,15 @@ board.addEventListener("click",e=>{
   if(e.detail===0) return bad("Use Tab to reach a gap marker between atoms, then press Enter.");
   const g=geom(e);
   if(g.d<24) return bad("Click the ring, between two atoms, to place.");
-  placeAt(nearestGap(g.ang));                            // nearest gap to the pointer angle
+  placeAt(nearestGap(g.ang));
 });
 board.addEventListener("pointermove",e=>{
   if(!S||S.busy||S.over||S.cur.t==="-"||e.pointerType!=="mouse"){S&&(S.hover=-1);return}
   const g=geom(e); S.hover=g.d<24?-1:nearestGap(g.ang);
 });
 board.addEventListener("pointerleave",()=>{if(S)S.hover=-1});
+document.addEventListener("selectstart",e=>e.preventDefault());   // no text selection anywhere
+document.addEventListener("dragstart",e=>e.preventDefault());
 $("restart").onclick=newGame; $("again").onclick=newGame;
 $("help").onclick=()=>{$("helpov").hidden=false;$("helpclose").focus()};
 $("helpclose").onclick=()=>{$("helpov").hidden=true};
@@ -714,7 +897,6 @@ document.addEventListener("keydown",e=>{
   } else if((e.key==="ArrowRight"||e.key==="ArrowLeft")&&S&&!S.over&&S.cur.t!=="-") gaps[0].focus();
 });
 
-/* Main animation loop: atoms glide along the ring toward their evenly spaced target angles */
 let lastT=performance.now();
 function frame(t){
   const dt=Math.min(.05,(t-lastT)/1000); lastT=t; const f=1-Math.exp(-dt*9);
