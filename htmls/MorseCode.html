@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Morse Telegraph Simulator</title>
+<style>
+:root{--bg:#0e1420;--panel:#161e2e;--edge:#3a3426;--brass:#c9a24b;--cu:#b87333;--ink:#e8dfc8;--dim:#7d8596;--on:#ffbf3c;--ok:#4be3a0;--bad:#ff5a4d;--cy:#5fd3e6}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#1b2540,var(--bg));color:var(--ink);font:14px/1.4 Georgia,serif;padding:12px;max-width:1500px;margin:auto}
+h1{font-size:20px;margin:4px 0 10px;color:var(--brass);letter-spacing:.04em}
+h2{font-size:13px;margin:0 0 8px;color:var(--brass);font-weight:600}
+.m,.mono{font-family:"Courier New",monospace}
+.grid{display:grid;gap:12px;grid-template-columns:1fr 1fr;align-content:start;min-width:0}.layout{display:flex;flex-direction:column;gap:12px}.side{display:contents}#keyp{order:-1}#cfgp{order:1}.side .cfg{grid-template-columns:1fr}#box{height:190px}#outMsg{height:300px;overflow-y:scroll;border:2px solid #8a7a52;border-radius:3px;padding:0 14px;color:#2a2418;background-color:#e6dcc0;background-image:repeating-linear-gradient(transparent 0 28px,#c9bd9a 28px 29px);background-attachment:local;font:600 18px/29px "Courier New",Courier,monospace;letter-spacing:.18em;white-space:pre-wrap;word-break:break-all;box-shadow:inset 0 0 18px #7d6a3a66;min-height:0}#dbar{height:52px;margin-bottom:8px}#demoModal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:50}#demoModal[hidden]{display:none}.card{background:linear-gradient(#1a2336,var(--panel));border:1px solid var(--brass);border-radius:6px;padding:16px;width:min(440px,92vw);box-shadow:0 8px 30px #000a}.card input{width:100%;margin:8px 0;font-size:14px}@media(min-width:801px){.layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px;align-items:start}.layout>main{grid-column:1;grid-row:1}.side{display:flex;flex-direction:column;gap:12px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;grid-column:2;grid-row:1}#keyp,#cfgp{order:0}}
+.wide{grid-column:1/-1}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.p{background:linear-gradient(#1a2336,var(--panel));border:1px solid var(--edge);border-radius:6px;padding:12px;box-shadow:inset 0 0 0 1px #0006,0 2px 8px #0008}
+#keysvg{width:100%;max-height:230px;touch-action:none;user-select:none;-webkit-user-select:none}
+#lever{transition:transform .06s;transform-origin:90px 120px}
+.down #lever{transform:rotate(5deg)}
+.lamp{width:18px;height:18px;border-radius:50%;background:#3a3010;border:2px solid var(--brass);display:inline-block;vertical-align:middle;transition:.05s}
+.down .lamp{background:var(--on);box-shadow:0 0 14px 4px #ffbf3c99}
+#keyhit{cursor:pointer}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+canvas{width:100%;height:190px;display:block;background:#0a0f19;border:1px solid var(--edge);border-radius:4px}
+button,select,input{font:12px "Courier New",monospace;background:#232d44;color:var(--ink);border:1px solid var(--edge);border-radius:4px;padding:6px 9px}
+button{cursor:pointer}button:hover{border-color:var(--brass)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cy)}
+.dg{border-color:#7a3a33}
+#tree{width:100%;height:340px;background:#0a0f19;border:1px solid var(--edge);border-radius:4px;touch-action:none;cursor:grab}
+.e{stroke:#3b4258;stroke-width:2;fill:none;transition:.2s}.e.dash{stroke-dasharray:5 3}
+.e.on{stroke:var(--on);stroke-width:3}.e.dash.on{stroke:var(--cy)}
+.nd{fill:#242b3d;stroke:#4a5068;stroke-width:1.5;transition:fill .2s}
+.nd.t{fill:#3a3010;stroke:var(--brass)}
+.nd.on{fill:#6b5416}.nd.cur{fill:var(--on);animation:pl .8s infinite alternate}
+.nd.hit{fill:var(--ok)}.nd.bad{fill:var(--bad)}.nd.trail{stroke:var(--ok);stroke-width:4}.nd.trail.badt{stroke:var(--bad)}
+@keyframes pl{to{filter:drop-shadow(0 0 6px var(--on))}}
+.lt{font:bold 11px "Courier New";fill:var(--ink);text-anchor:middle;pointer-events:none}
+.cd{font:9px "Courier New";fill:var(--dim);text-anchor:middle;display:none;pointer-events:none}.codes .cd{display:block}
+.big{font:bold 26px "Courier New";letter-spacing:.1em;min-height:36px;word-break:break-all}
+.flash{animation:fl .5s}@keyframes fl{from{background:#4be3a044}}
+.lab{color:var(--dim);font-size:11px}
+.sg{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+.sg div{background:#0a0f19;border:1px solid #2a3040;border-radius:4px;padding:5px 7px}
+.gt{display:block;margin:12px 0 4px;color:var(--brass);font-size:12px;border-bottom:1px solid var(--edge)}.sg b{overflow-wrap:anywhere;display:block;font:14px "Courier New",monospace;color:var(--on)}
+#bar{display:flex;gap:1px}.seg{flex:1;height:14px;background:#0a0f19;border:1px solid var(--edge);border-radius:3px;overflow:hidden}.seg i{display:block;height:100%;width:0;transition:width .3s}.seg:nth-child(1) i{background:var(--bad)}.seg:nth-child(2) i{background:var(--cu)}.seg:nth-child(3) i{background:var(--on)}.seg:nth-child(4) i{background:var(--ok)}
+.cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px}.cfg label{display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:12px}.cfg input,.cfg select{width:90px}
+summary{cursor:pointer;color:var(--brass)}
+.info{position:relative;display:inline-flex;width:18px;height:18px;border-radius:50%;border:1px solid var(--brass);color:var(--brass);align-items:center;justify-content:center;font:bold 12px Georgia,serif;cursor:pointer}.info:hover,.info:focus{background:#3a3010;outline:none}.tip{display:none;position:absolute;bottom:26px;left:0;width:300px;max-width:80vw;background:#0a0f19;border:1px solid var(--brass);border-radius:4px;padding:8px 10px;font:normal 12px/1.45 Georgia,serif;color:var(--ink);z-index:20;text-align:left;box-shadow:0 4px 14px #000a}.info:hover .tip,.info:focus .tip{display:block}.note{font-size:12px;color:var(--dim)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<h1>Morse Telegraph Simulator</h1>
+<div class="layout"><main class="grid">
+
+<section class="p wide"><h2>Decoded output</h2>
+<div class="lab">Completed message</div><div class="big" id="outMsg"></div>
+<div class="lab">Current input</div><div class="big" id="curSeq" style="font-size:22px">&nbsp;</div>
+<div class="lab">Provisional character</div><div class="big" id="prov" style="color:var(--cy)">–</div>
+<div class="row" style="margin-top:6px"><span class="lab">Time unit (1u)</span><b class="mono" id="avgTxt" style="color:var(--on);font-size:18px">—</b><span class="lab" id="calTxt"></span></div>
+<div class="mono lab" id="thr"></div></section>
+<section class="p wide"><h2>Signal timeline</h2><div class="lab">Signal duration in time units: key down fills right (+), key up fills left (−); green = tolerance window</div><div id="dbTxt" class="mono" style="text-align:center;white-space:pre;color:var(--on);margin:4px 0">&nbsp;</div><canvas id="dbar"></canvas><canvas id="tl"></canvas>
+<div class="row" style="margin-top:6px"><button id="bPause">Pause</button><button id="bCT">Clear timeline</button><span class="note">i = intra-character gap, C = character gap, W = word gap, . / - = dot / dash, ! = flagged long press</span></div></section>
+<section class="p wide"><h2>Morse code tree</h2>
+<svg id="tree"><g id="vp"></g></svg>
+<div class="row" style="margin-top:6px"><button id="zi">Zoom +</button><button id="zo">Zoom −</button><button id="zr">Reset view</button><label><input type="checkbox" id="showc"> show codes</label><span class="note">Zoom in only (Ctrl + wheel or buttons); drag to pan when zoomed. Dash nodes are rectangles and dash edges are dashed.</span></div></section>
+<section class="p wide"><h2>Input statistics</h2><div id="sg"></div>
+<div style="margin-top:8px"><div class="row" style="margin-bottom:4px"><span class="info" tabindex="0" role="button" aria-label="What is CV?">i<span class="tip" role="tooltip"><b>CV (coefficient of variation)</b> = standard deviation ÷ average duration, shown as a percentage. It measures how much your dot (or dash) lengths vary relative to their own average. A lower CV means more uniform timing; a higher CV means more spread. The consistency score is 100 minus the mean of the dot and dash CVs. It describes measured timing only, not skill.</span></span><span class="lab" id="stabTxt">Timing consistency</span></div><div id="bar"><div class="seg"><i></i></div><div class="seg"><i></i></div><div class="seg"><i></i></div><div class="seg"><i></i></div></div></div></section>
+<section class="p wide"><h2>Signal duration distribution</h2><canvas id="box"></canvas><div class="note">Box = Q1 to Q3, thick line = median, whiskers = min to max, shared ms scale. High = all valid key presses, low = all gaps (including word gaps).</div></section>
+<section class="p wide"><h2>Controls</h2><div class="row">
+<button id="bDemo">Demo mode</button><button id="bCO">Clear output</button><button id="bRS">Reset statistics</button><button id="bRC">Reset calibration</button><button id="bSess" class="dg">Reset session</button><button id="bJ">Export JSON</button><button id="bC">Export CSV</button></div></section>
+</main>
+<aside class="side"><section class="p" id="keyp"><h2>Telegraph key</h2>
+<svg id="keysvg" viewBox="0 0 420 220" aria-label="Telegraph key. Hold to send; Spacebar also works.">
+<defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3c36a"/><stop offset="1" stop-color="#7d5a1c"/></linearGradient></defs>
+<rect x="20" y="170" width="380" height="36" rx="5" fill="#2a2418" stroke="#c9a24b" stroke-width="2"/>
+<rect x="40" y="150" width="90" height="22" rx="3" fill="url(#mg)"/>
+<rect x="300" y="140" width="56" height="32" rx="3" fill="#3a3326" stroke="#c9a24b"/>
+<circle id="contact" cx="328" cy="140" r="6" fill="#b87333"/>
+<g id="lever"><rect x="80" y="104" width="270" height="14" rx="5" fill="url(#mg)" stroke="#5a4210"/><circle cx="328" cy="92" r="17" fill="url(#mg)" stroke="#5a4210" stroke-width="2"/><rect x="323" y="104" width="10" height="14" fill="#8a6a22"/></g>
+<circle cx="90" cy="120" r="9" fill="#d8d0b8" stroke="#333"/>
+<text id="circ" x="40" y="195" fill="#c9a24b" font-family="Courier New" font-size="13">CIRCUIT: OPEN</text>
+<rect id="keyhit" x="230" y="50" width="170" height="120" fill="transparent"/>
+</svg>
+<div class="row"><span class="lamp" id="lamp"></span><span class="mono" id="stateTxt">LOW</span><span class="note">Click &amp; hold the knob (or Spacebar). The first presses calibrate the thresholds.</span></div>
+</section><section class="p" id="cfgp"><details id="cfgd"><summary>Configuration</summary><div class="cfg" id="cfg" style="margin-top:8px"></div><div style="margin-top:8px"><button id="bDef">Restore defaults</button></div></details></section></aside></div>
+<div id="demoModal" hidden><div class="card" role="dialog" aria-label="Demo mode"><h2>Demo mode</h2><label for="demoText">Message to send in Morse code</label><input id="demoText" value="HELLO WORLD" autocomplete="off" spellcheck="false"><div class="note" id="demoNote"></div><div class="row" style="margin-top:8px"><button id="demoPlay">Play demo</button></div></div></div>
+<script>
+'use strict';
+/* ===== Morse table (data only) ===== */
+const MORSE={A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',0:'-----',1:'.----',2:'..---',3:'...--',4:'....-',5:'.....',6:'-....',7:'--...',8:'---..',9:'----.'};
+const REV={};for(const k in MORSE)REV[MORSE[k]]=k;
+/* ===== Config ===== */
+const DEF={unitMode:'auto',unitMs:100,delta:.8,method:'cumulative',win:8,alpha:0.3,minN:4,minDur:20,tlWin:10,statMs:250,recent:30,outliers:false};
+const cfg=Object.assign({},DEF);
+const SPEC=[['unitMode','Time unit mode'],['unitMs','Manual unit (ms)',10,2000,1],['delta','Error tolerance δ (units)',0,1,.05],['method','Average method'],['win','Rolling window',1,200,1],['alpha','EMA α',.01,1,.01],['minN','Min samples',1,50,1],['minDur','Min press (ms)',0,200,1],['tlWin','Timeline (s)',2,60,1],['statMs','Stats update (ms)',50,5000,50],['recent','Recent window (s)',5,300,1],['outliers','Include outliers']];
+/* ===== Clock: monotonic, pause-aware ===== */
+let pausedTotal=0,paused=false,pauseAt=0;
+const T=()=>paused?pauseAt:performance.now()-pausedTotal;
+/* ===== Session data ===== */
+let presses=[],gaps=[],charTimes=[],segs=[],t0=T(),sessionStart=null,demoFlag=false;
+const $=id=>document.getElementById(id);
+const setText=(el,v)=>{if(el.textContent!==v)el.textContent=v};
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+const sd=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))};
+/* ===== AdaptiveClassifier (1-3-7 unit system) ===== */
+/* dot & intra gap = 1u, dash & char gap = 3u, word gap >= 7u; a value r (in units) matches target t when |r-t| <= delta (word: r >= 7-delta). */
+const BOOT=120;
+const Cls={obs:[],hi:[],n:0,u:0,
+ avg(a){if(!a.length)return 0;if(cfg.method==='rolling')return mean(a.slice(-cfg.win));
+  if(cfg.method==='ema'){let e=a[0];for(let i=1;i<a.length;i++)e=cfg.alpha*a[i]+(1-cfg.alpha)*e;return e}return mean(a)},
+ refresh(){this.u=this.avg(this.obs)},
+ get ready(){return cfg.unitMode==='manual'||this.n>=cfg.minN},
+ clear(){this.obs=[];this.hi=[];this.n=0;this.u=0},
+ unit(){return cfg.unitMode==='manual'?cfg.unitMs:(this.u||BOOT)},
+ /* calibration phase: split presses at the mean of all presses so far (incl. current); afterwards strict unit windows */
+ classify(d){const u=this.unit(),r=d/u,e=cfg.delta;
+  if(!this.ready){const t=this.hi.length?mean(this.hi.concat([d])):2*BOOT;return{c:d>t?'dash':'dot',thr:t,r}}
+  const c=Math.abs(r-1)<=e?'dot':Math.abs(r-3)<=e?'dash':r>3+e?'long':'unclear';return{c,thr:u,r}},
+ add(d,c,r){const ok=c==='dot'||c==='dash';if(!ok&&!cfg.outliers)return false;if(!this.ready)this.hi.push(d);
+  this.obs.push(c==='dot'?d:c==='dash'||c==='long'?d/3:(r<2?d:d/3));this.n++;this.refresh();return true},
+ charThr(){const u=this.unit();return(this.ready?3-cfg.delta:2)*u},
+ wordThr(){const u=this.unit();return(this.ready?7-cfg.delta:5)*u},
+ gapType(g){if(g>=this.wordThr())return'word';if(g>=this.charThr())return'char';
+  return!this.ready||g/this.unit()<=1+cfg.delta?'intra':'unclear'},
+ addGap(g,t){const u=this.unit(),r=g/u,e=cfg.delta,c=this.ready;let v=null;
+  if(t==='intra'&&(c?Math.abs(r-1)<=e:r>=.5))v=g;
+  else if(t==='char'&&(c?Math.abs(r-3)<=e:true))v=g/3;
+  else if(t==='word'&&c&&r<=7+e)v=g/7;
+  if(v!==null){this.obs.push(v);this.refresh()}}};
+/* ===== MorseTreeRenderer ===== */
+const Tree=(()=>{const NS='http://www.w3.org/2000/svg',svg=$('tree'),vp=$('vp'),nodes={},edges={};
+ const has=new Set(['']);for(const c of Object.values(MORSE))for(let i=1;i<=c.length;i++)has.add(c.slice(0,i));
+ const pos={};let idx=0;
+ let px=null,ph=0;const hw=c=>{const t=!!REV[c];return c.endsWith('-')?(t?13:9):(t?11:5)};
+ (function place(c,d){if(has.has(c+'.'))place(c+'.',d+1);const h=hw(c);px=px===null?20+h:px+ph+h+3;ph=h;pos[c]={x:px,y:30+d*58};if(has.has(c+'-'))place(c+'-',d+1)})('',0);
+ const W=px+ph+20,H=30+5*58+30;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const mk=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);(p||vp).appendChild(e);return e};
+ for(const c of has){if(!c)continue;const p=pos[c],q=pos[c.slice(0,-1)];edges[c]=mk('line',{x1:q.x,y1:q.y,x2:p.x,y2:p.y,class:'e '+(c.slice(-1)==='-'?'dash':'dot')})}
+ for(const c of has){const p=pos[c],ch=REV[c],cl='nd'+(ch?' t':'');nodes[c]=c.endsWith('-')?mk('rect',{x:p.x-(ch?13:9),y:p.y-(ch?9:4),width:ch?26:18,height:ch?18:8,rx:3,class:cl}):mk('circle',{cx:p.x,cy:p.y,r:ch?11:5,class:cl});
+  if(ch){mk('text',{x:p.x,y:p.y+4,class:'lt'}).textContent=ch;mk('text',{x:p.x,y:p.y+24,class:'cd'}).textContent=c}}
+ let lit=[],v={k:1,x:0,y:0};
+ const apply=()=>vp.setAttribute('transform',`translate(${v.x} ${v.y}) scale(${v.k})`);
+ const clr=()=>{lit.forEach(e=>e.classList.remove('on','cur','hit','bad'));lit=[]};
+ const L=(e,c)=>{e.classList.add(c);lit.push(e)};
+ function setPath(seq){clr();let p='',bad=false;for(const s of seq){const n=p+s;if(s==='#'||!has.has(n)){bad=true;break}p=n;L(edges[p],'on');L(nodes[p],'on')}
+  const cur=nodes[p];L(cur,bad?'bad':(REV[p]&&!bad?'hit':'cur'));if(!bad&&REV[p])cur.classList.add('cur')}
+ function done(seq,valid){const n=has.has(seq)?nodes[seq]:null;if(!n)return;n.classList.add('trail');if(!valid)n.classList.add('badt');setTimeout(()=>n.classList.remove('trail','badt'),1800)}
+ const clamp=()=>{v.x=Math.min(0,Math.max(W*(1-v.k),v.x));v.y=Math.min(0,Math.max(H*(1-v.k),v.y))};const zoom=f=>{const k=Math.min(6,Math.max(1,v.k*f)),r=k/v.k;v.x=W/2-(W/2-v.x)*r;v.y=H/2-(H/2-v.y)*r;v.k=k;clamp();apply()};
+ $('zi').onclick=()=>zoom(1.25);$('zo').onclick=()=>zoom(.8);$('zr').onclick=()=>{v={k:1,x:0,y:0};apply()};
+ svg.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();zoom(e.deltaY<0?1.1:.9)},{passive:false});
+ let drag=null;svg.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};svg.setPointerCapture(e.pointerId)});
+ svg.addEventListener('pointermove',e=>{if(!drag)return;const r=svg.getBoundingClientRect(),s=W/r.width;v.x+=(e.clientX-drag.x)*s;v.y+=(e.clientY-drag.y)*s;drag={x:e.clientX,y:e.clientY};clamp();apply()});
+ ['pointerup','pointercancel'].forEach(n=>svg.addEventListener(n,()=>drag=null));
+ $('showc').onchange=e=>svg.classList.toggle('codes',e.target.checked);
+ setPath('');return{setPath,done}})();
+/* ===== MorseDecoder ===== */
+const Dec={seq:'',completed:'',words:0,
+ sym(s){this.seq+=s;Tree.setPath(this.seq);this.ui()},
+ finalize(t){if(!this.seq)return;const ch=REV[this.seq],ok=!!ch;this.completed+=ok?ch:'?';charTimes.push(t);Tree.done(this.seq,ok);this.seq='';Tree.setPath('');this.ui();const o=$('outMsg');o.classList.remove('flash');void o.offsetWidth;o.classList.add('flash')},
+ space(){if(this.completed&&!this.completed.endsWith(' ')){this.completed+=' ';this.words++;this.ui()}},
+ ui(){const o=$('outMsg'),ch=o.textContent!==this.completed;setText(o,this.completed);if(ch)o.scrollTop=o.scrollHeight;setText($('curSeq'),this.seq||'\u00a0');setText($('prov'),this.seq?(REV[this.seq]||'?'):'–')}};
+/* ===== SignalRecorder ===== */
+const Rec={pressed:false,start:0,lastRel:null,wordDone:true,
+ tick(t){if(paused||this.pressed||this.lastRel===null)return;const g=t-this.lastRel;
+  if(Dec.seq&&g>=Cls.charThr())Dec.finalize(t);
+  if(!this.wordDone&&g>=Cls.wordThr()){this.wordDone=true;Dec.space()}},
+ down(t){if(paused||this.pressed)return false;this.tick(t);
+  if(this.lastRel!==null){const g=t-this.lastRel,ty=Cls.gapType(g),s=segs[segs.length-1];
+   if(s&&!s.hi&&s.e===null){s.e=t;s.lab={intra:'i',char:'C',word:'W',unclear:'?'}[ty]}
+   gaps.push({start:this.lastRel-t0,end:t-t0,dur:g,type:ty,demo:demoFlag});Cls.addGap(g,ty);UI.thr()}
+  if(sessionStart===null)sessionStart=t;
+  this.pressed=true;this.start=t;segs.push({hi:true,s:t,e:null});UI.key(true);return true},
+ up(t){if(!this.pressed)return;this.pressed=false;UI.key(false);const d=t-this.start,s=segs[segs.length-1];s.e=t;
+  const rec={start:this.start-t0,end:t-t0,dur:d,calibrated:Cls.ready,demo:demoFlag};
+  if(d<cfg.minDur){rec.cls='ignored';rec.thr=0;s.lab='x'}
+  else{const r=Cls.classify(d);rec.cls=r.c;rec.thr=r.thr;rec.accepted=Cls.add(d,r.c,r.r);
+   s.lab={dot:'.',dash:'-',long:'!',unclear:'?'}[r.c];Dec.sym(r.c==='dot'?'.':r.c==='dash'?'-':'#')}
+  presses.push(rec);segs.push({hi:false,s:t,e:null});if(segs.length>3000)segs.splice(0,500);
+  this.lastRel=t;this.wordDone=false;UI.thr()}};
+/* ===== TelegraphInput ===== */
+const Inp={held:new Set(),
+ press(src){if(this.held.has(src))return;if(!this.held.size&&!Rec.down(T()))return;this.held.add(src)},
+ release(src){if(!this.held.delete(src))return;if(!this.held.size)Rec.up(T())},
+ releaseAll(){this.held.clear();Rec.up(T())},
+ init(){const k=$('keyhit');
+  k.addEventListener('pointerdown',e=>{e.preventDefault();k.setPointerCapture(e.pointerId);this.press('p'+e.pointerId)});
+  const up=e=>this.release('p'+e.pointerId);
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>k.addEventListener(n,up));
+  window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+  k.addEventListener('contextmenu',e=>e.preventDefault());
+  const sp=e=>e.code==='Space'&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&$('demoModal').hidden;
+  window.addEventListener('keydown',e=>{if(!sp(e))return;e.preventDefault();if(!e.repeat)this.press('kb')});
+  window.addEventListener('keyup',e=>{if(!sp(e))return;e.preventDefault();this.release('kb')});
+  window.addEventListener('blur',()=>this.releaseAll());
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)this.releaseAll()})}};
+/* ===== StatisticsEngine ===== */
+const Stats={compute(){const v=presses.filter(p=>p.cls==='dot'||p.cls==='dash'),dots=v.filter(p=>p.cls==='dot').map(p=>p.dur),dashes=v.filter(p=>p.cls==='dash').map(p=>p.dur);
+  const f=a=>({n:a.length,m:mean(a),sd:sd(a),min:a.length?Math.min(...a):0,max:a.length?Math.max(...a):0,cv:mean(a)?sd(a)/mean(a)*100:0});
+  const d=f(dots),h=f(dashes),now=T(),el=sessionStart===null?0:(now-sessionStart)/1000,n=charTimes.length;
+  const cvs=[d,h].filter(x=>x.n>1).map(x=>x.cv),score=cvs.length?Math.max(0,Math.min(100,100-mean(cvs))):null;
+  const rw=cfg.recent*1000,rn=charTimes.filter(t=>t>=now-rw).length,rel=Math.min(cfg.recent,el)||0;
+  const st=presses.filter(p=>p.cls!=='ignored').map(p=>p.start);const iv=[];for(let i=1;i<st.length;i++)iv.push(st[i]-st[i-1]);
+  return{d,h,el,n,score,cps:el?n/el:0,rcps:rel?rn/rel:0,words:Dec.words,
+   press:v.reduce((a,p)=>a+p.dur,0),rel:gaps.reduce((a,g)=>a+g.dur,0),sig:v.length,iv:mean(iv)}}};
+/* ===== TimelineRenderer ===== */
+const TL=(()=>{const cv=$('tl'),cx=cv.getContext('2d');let W=0,H=0;
+ const fit=()=>{const r=cv.getBoundingClientRect(),q=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*q;cv.height=H*q;cx.setTransform(q,0,0,q,0,0)};
+ new ResizeObserver(fit).observe(cv);
+ const fmt=ms=>ms>=1000?(ms/1000).toFixed(2)+'s':Math.round(ms)+'ms';
+ const col={'.':'#ffbf3c','-':'#5fd3e6','!':'#ff5a4d','?':'#ff9a3c',x:'#7d8596',i:'#7d8596',C:'#4be3a0',W:'#c08cff'};
+ function draw(){const now=T(),win=cfg.tlWin*1000,X=t=>W-(now-t)/win*W,hi=46,lo=H-60;
+  cx.clearRect(0,0,W,H);cx.font='11px Courier New';cx.textAlign='center';
+  const stp=win>20000?5000:win>8000?2000:1000;cx.strokeStyle='#1d2638';cx.fillStyle='#4f5870';
+  for(let t=Math.ceil((now-win)/stp)*stp;t<=now;t+=stp){const x=X(t);cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,H-14);cx.stroke();cx.fillText('-'+((now-t)/1000).toFixed(0)+'s',x,H-3)}
+  cx.fillStyle='#4f5870';cx.fillText('now',W-14,H-3);cx.textAlign='left';cx.fillText('HIGH',4,hi-8);cx.fillText('LOW',4,lo+16);
+  cx.textAlign='center';cx.lineWidth=2;cx.strokeStyle='#ffbf3c';cx.beginPath();let first=true;
+  const vis=[];for(let i=segs.length-1;i>=0;i--){const s=segs[i],e=s.e===null?now:s.e;if(e<now-win)break;vis.push(s)}vis.reverse();
+  for(const s of vis){const e=s.e===null?now:s.e,x0=Math.max(0,X(s.s)),x1=Math.min(W,X(e)),y=s.hi?hi:lo;
+   if(first){cx.moveTo(x0,y);first=false}else cx.lineTo(x0,y);cx.lineTo(x1,y)}
+  cx.shadowColor='#ffbf3c';cx.shadowBlur=6;cx.stroke();cx.shadowBlur=0;
+  for(const s of vis){const e=s.e===null?now:s.e,x0=Math.max(0,X(s.s)),x1=Math.min(W,X(e)),w=x1-x0;if(s.hi){cx.fillStyle='#ffbf3c22';cx.fillRect(x0,hi,w,lo-hi)}
+   if(w<26)continue;const m=(x0+x1)/2,lab=s.lab||(s.hi?'…':'');cx.fillStyle='#b9b2a0';cx.fillText(fmt(e-s.s),m,s.hi?hi-20:lo+32);
+   if(lab){cx.fillStyle=col[lab]||'#fff';cx.font='bold 14px Courier New';cx.fillText(lab==='x'?'ign':lab,m,s.hi?hi-6:lo+46);cx.font='11px Courier New'}}}
+ fit();return{draw}})();
+/* ===== Duration bar ===== */
+const DB=(()=>{const cv=$('dbar'),cx=cv.getContext('2d');let W=0,H=0;
+ const fit=()=>{const r=cv.getBoundingClientRect(),q=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*q;cv.height=H*q;cx.setTransform(q,0,0,q,0,0)};
+ new ResizeObserver(fit).observe(cv);
+ function draw(){if(!W)return;const u=Cls.unit(),now=T(),X=v=>(v+7)/14*W,by=3,bh=H-20;
+  cx.clearRect(0,0,W,H);cx.fillStyle='#0a0f19';cx.fillRect(0,by,W,bh);
+  let v=0;if(Rec.pressed)v=Math.min(7,(now-Rec.start)/u);else if(Rec.lastRel!==null)v=-Math.min(7,(now-Rec.lastRel)/u);
+  if(v>0){cx.fillStyle='#ffbf3c';cx.fillRect(X(0),by,X(v)-X(0),bh)}else if(v<0){cx.fillStyle='#c08cff';cx.fillRect(X(v),by,X(0)-X(v),bh)}
+  const e=cfg.delta;cx.fillStyle='rgba(75,227,160,.2)';
+  [-7,-3,-1,1,3,7].forEach(t=>{const a=Math.max(-7,t-e),b=Math.min(7,t+e);cx.fillRect(X(a),by,X(b)-X(a),bh)});
+  cx.strokeStyle='#8a7e5c';cx.lineWidth=1;cx.fillStyle='#7d8596';cx.font='11px Courier New';
+  [-7,-3,-1,0,1,3,7].forEach(t=>{const x=Math.round(X(t))+.5;cx.beginPath();cx.moveTo(x,by);cx.lineTo(x,by+bh);cx.stroke();
+   cx.textAlign=t===-7?'left':t===7?'right':'center';cx.fillText((t>0?'+':'')+t,t===-7?x+1:t===7?x-1:x,H-4)});
+  cx.strokeRect(.5,by+.5,W-1,bh-1);
+  const sg=v>0?'+':v<0?'−':'',pad=(x,n)=>String(x).padStart(n,'\u00a0');
+  setText($('dbTxt'),pad(sg+Math.abs(v).toFixed(1),5)+'u · '+pad(Math.round(Math.abs(v)*u),5)+'ms    (1u = '+u.toFixed(0)+'ms)')}
+ fit();return{draw}})();
+/* ===== Box plots ===== */
+const Box=(()=>{const cv=$('box'),cx=cv.getContext('2d');let W=0,H=0;
+ const qt=(s,p)=>{const i=(s.length-1)*p,l=Math.floor(i),h=Math.ceil(i);return s[l]+(s[h]-s[l])*(i-l)};
+ function draw(){if(!W)return;const v=presses.filter(p=>p.cls!=='ignored'),
+  rows=[['all high',v.map(p=>p.dur),'#ffbf3c'],['all low',gaps.map(g=>g.dur),'#c08cff'],['dots',v.filter(p=>p.cls==='dot').map(p=>p.dur),'#ffd98a'],['dashes',v.filter(p=>p.cls==='dash').map(p=>p.dur),'#5fd3e6']];
+  const mx=rows.reduce((m,r)=>r[1].reduce((a,b)=>b>a?b:a,m),0)||100,L=100,R=14,X=ms=>L+ms/mx*(W-L-R),rh=(H-24)/4;
+  cx.clearRect(0,0,W,H);cx.font='11px Courier New';cx.lineWidth=1;
+  const st=[10,20,50,100,200,500,1000,2000,5000,10000,20000,50000].find(x=>mx/x<=8)||100000;
+  cx.strokeStyle='#1d2638';cx.fillStyle='#4f5870';cx.textAlign='center';
+  for(let t=0;t<=mx;t+=st){const x=X(t);cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,H-18);cx.stroke();cx.fillText(t>=1000?t/1000+'s':t+'ms',x,H-4)}
+  rows.forEach(([n,a,c],i)=>{const y=i*rh+rh/2;cx.textAlign='left';cx.fillStyle='#b9b2a0';cx.fillText(n,4,y-2);cx.fillStyle='#7d8596';
+   if(!a.length){cx.fillText('no data',4,y+11);return}
+   const s=a.slice().sort((p,q)=>p-q),q1=qt(s,.25),md=qt(s,.5),q3=qt(s,.75),lo=X(s[0]),hi=X(s[s.length-1]);
+   cx.fillText('n='+s.length+' med '+md.toFixed(0),4,y+11);cx.strokeStyle=c;cx.fillStyle=c+'33';cx.lineWidth=1.5;
+   cx.beginPath();cx.moveTo(lo,y);cx.lineTo(X(q1),y);cx.moveTo(X(q3),y);cx.lineTo(hi,y);cx.moveTo(lo,y-6);cx.lineTo(lo,y+6);cx.moveTo(hi,y-6);cx.lineTo(hi,y+6);cx.stroke();
+   const bw=Math.max(2,X(q3)-X(q1));cx.fillRect(X(q1),y-10,bw,20);cx.strokeRect(X(q1),y-10,bw,20);
+   cx.lineWidth=3;cx.beginPath();cx.moveTo(X(md),y-10);cx.lineTo(X(md),y+10);cx.stroke();cx.lineWidth=1})}
+ const fit=()=>{const r=cv.getBoundingClientRect(),q=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*q;cv.height=H*q;cx.setTransform(q,0,0,q,0,0);draw()};
+ new ResizeObserver(fit).observe(cv);return{draw}})();
+/* ===== UIController ===== */
+const UI={
+ key(on){$('keyp').classList.toggle('down',on);setText($('circ'),'CIRCUIT: '+(on?'CLOSED':'OPEN'));setText($('stateTxt'),on?'HIGH (key pressed)':'LOW (released)')},
+ thr(){const u=Cls.unit(),e=cfg.delta,f=x=>(x*u).toFixed(0);setText($('avgTxt'),Cls.u||cfg.unitMode==='manual'?u.toFixed(1)+' ms':'—');
+  setText($('calTxt'),Cls.ready?(cfg.unitMode==='manual'?'manual':'calibrated')+' · '+(1200/u).toFixed(1)+' WPM':'calibrating '+Cls.n+'/'+cfg.minN+(Cls.u?'':' (bootstrap)'));
+  setText($('thr'),Cls.ready?`dot ${f(1-e)}–${f(1+e)}ms | dash ${f(3-e)}–${f(3+e)}ms | intra gap ≤ ${f(1+e)}ms | char gap ≥ ${f(3-e)}ms | word gap ≥ ${f(7-e)}ms`:`calibrating: presses split at their mean | char gap ≥ ${f(2)}ms | word gap ≥ ${f(5)}ms`)},
+ rows:[
+  ['Avg dot (ms)',s=>s.d.m.toFixed(1),'Average duration'],['Avg dash (ms)',s=>s.h.m.toFixed(1),'Average duration'],['Avg signal interval',s=>s.iv.toFixed(0)+' ms','Average duration'],
+  ['Min / max dot (ms)',s=>s.d.min.toFixed(0)+' / '+s.d.max.toFixed(0),'Duration range'],['Min / max dash (ms)',s=>s.h.min.toFixed(0)+' / '+s.h.max.toFixed(0),'Duration range'],
+  ['Dot SD (ms)',s=>s.d.sd.toFixed(1),'Variability'],['Dash SD (ms)',s=>s.h.sd.toFixed(1),'Variability'],['Dot CV',s=>s.d.cv.toFixed(1)+'%','Variability'],['Dash CV',s=>s.h.cv.toFixed(1)+'%','Variability'],
+  ['Dots',s=>s.d.n,'Signal counts'],['Dashes',s=>s.h.n,'Signal counts'],['Total signals',s=>s.sig,'Signal counts'],['Dot : dash',s=>s.h.n?(s.d.n/s.h.n).toFixed(2):'—','Signal counts'],
+  ['Chars decoded',s=>s.n,'Typing speed'],['Words completed',s=>s.words,'Typing speed'],['Session time',s=>s.el.toFixed(1)+' s','Typing speed'],
+  ['Speed overall',s=>s.cps.toFixed(2)+' cps / '+(s.cps*60).toFixed(0)+' cpm / '+(s.cps*12).toFixed(1)+' wpm','Typing speed'],
+  ['Speed recent',s=>s.rcps.toFixed(2)+' cps / '+(s.rcps*60).toFixed(0)+' cpm / '+(s.rcps*12).toFixed(1)+' wpm','Typing speed'],
+  ['Key down total',s=>(s.press/1000).toFixed(2)+' s','Key time totals'],['Key up total',s=>(s.rel/1000).toFixed(2)+' s','Key time totals']],
+ cells:[],
+ build(){const g=$('sg');let box=null,last=null;this.rows.forEach(r=>{if(r[2]!==last){last=r[2];const t=document.createElement('span');t.className='gt';t.textContent=last;g.append(t);box=document.createElement('div');box.className='sg';g.append(box)}
+  const d=document.createElement('div'),l=document.createElement('span'),b=document.createElement('b');l.className='lab';l.textContent=r[0];d.append(l,b);box.append(d);this.cells.push(b)})},
+ stats(){if(paused)return;const s=Stats.compute();this.rows.forEach((r,i)=>setText(this.cells[i],String(r[1](s))));
+  const sc=s.score===null?0:s.score;document.querySelectorAll('#bar i').forEach((e,i)=>{e.style.width=Math.max(0,Math.min(1,(sc-25*i)/25))*100+'%'});Box.draw();
+  setText($('stabTxt'),s.score===null?'Timing consistency: need ≥2 dots or dashes (lower CV = steadier timing)':`Timing consistency ${s.score.toFixed(0)}/100 (100 − mean CV; dot CV ${s.d.cv.toFixed(0)}%, dash CV ${s.h.cv.toFixed(0)}%)`)},
+ buildCfg(){const box=$('cfg');box.innerHTML='';SPEC.forEach(([k,l,mn,mx,st])=>{const lb=document.createElement('label'),sp=document.createElement('span');sp.textContent=l;let i;
+   if(k==='method'||k==='unitMode'){i=document.createElement('select');(k==='method'?[['cumulative','Cumulative mean'],['rolling','Rolling'],['ema','EMA']]:[['auto','Auto'],['manual','Manual']]).forEach(([v,t])=>{const o=new Option(t,v);i.add(o)});i.value=cfg[k]}
+   else if(k==='outliers'){i=document.createElement('input');i.type='checkbox';i.checked=cfg[k]}
+   else{i=document.createElement('input');i.type='number';i.min=mn;i.max=mx;i.step=st;i.value=cfg[k]}
+   i.addEventListener('input',()=>{if(k==='method'||k==='unitMode')cfg[k]=i.value;else if(k==='outliers')cfg[k]=i.checked;else{const v=parseFloat(i.value);if(!isFinite(v)||v<mn||v>mx)return;cfg[k]=v}
+    Cls.refresh();this.thr();if(k==='statMs')startStat()});
+   lb.append(sp,i);box.append(lb)})}};
+let statTimer;const startStat=()=>{clearInterval(statTimer);statTimer=setInterval(()=>UI.stats(),cfg.statMs)};
+/* ===== Actions ===== */
+const dl=(name,txt,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+function resetTimeline(){segs=[];if(Rec.pressed)segs.push({hi:true,s:Rec.start,e:null});else if(Rec.lastRel!==null)segs.push({hi:false,s:Rec.lastRel,e:null})}
+function resetStats(){presses=[];gaps=[];charTimes=[];sessionStart=null;Dec.words=0;UI.stats()}
+const conf=m=>confirm(m);
+$('bCO').onclick=()=>{Dec.completed='';Dec.words=0;Dec.ui()};
+$('bCT').onclick=resetTimeline;
+$('bRS').onclick=()=>conf('Reset statistics?')&&resetStats();
+$('bRC').onclick=()=>{Cls.clear();UI.thr()};
+$('bSess').onclick=()=>{if(!conf('Reset the entire session? Output, timeline, statistics and calibration will be erased.'))return;stopDemo();Inp.releaseAll();Dec.completed='';Dec.seq='';Tree.setPath('');Cls.clear();resetStats();Rec.lastRel=null;segs=[];t0=T();Dec.ui();UI.thr()};
+$('bDef').onclick=()=>{Object.assign(cfg,DEF);UI.buildCfg();Cls.refresh();UI.thr();startStat()};
+$('bPause').onclick=()=>{if(!paused){Inp.releaseAll();paused=true;pauseAt=performance.now()-pausedTotal;$('bPause').textContent='Resume'}
+ else{pausedTotal+=performance.now()-pausedTotal-pauseAt;paused=false;$('bPause').textContent='Pause'}};
+const exportData=()=>({exportedAt:new Date().toISOString(),config:cfg,message:Dec.completed,presses,gaps,charTimes:charTimes.map(t=>t-t0),stats:Stats.compute()});
+$('bJ').onclick=()=>dl('morse-session.json',JSON.stringify(exportData(),null,1),'application/json');
+$('bC').onclick=()=>{const r=['kind,start_ms,end_ms,duration_ms,classification,threshold_ms,demo'];
+ presses.forEach(p=>r.push(`press,${p.start.toFixed(1)},${p.end.toFixed(1)},${p.dur.toFixed(1)},${p.cls},${p.thr.toFixed(1)},${p.demo}`));
+ gaps.forEach(g=>r.push(`gap,${g.start.toFixed(1)},${g.end.toFixed(1)},${g.dur.toFixed(1)},${g.type},,${g.demo}`));dl('morse-session.csv',r.join('\n'),'text/csv')};
+/* ===== Demo mode (flagged as demo data in exports) ===== */
+let demoTimers=[],demoOn=false;
+const modal=$('demoModal'),closeModal=()=>{modal.hidden=true};
+function stopDemo(){demoTimers.forEach(clearTimeout);demoTimers=[];if(demoOn){Inp.release('demo');demoOn=false;demoFlag=false;$('bDemo').textContent='Demo mode'}}
+function startDemo(raw){const msg=raw.toUpperCase().replace(/[^A-Z0-9 ]/g,'').replace(/\s+/g,' ').trim();if(!msg)return false;
+ demoOn=true;demoFlag=true;$('bDemo').textContent='Stop demo';
+ const u=Cls.ready?Math.round(Cls.unit()):90,seq=[];let t=300;
+ [...msg].forEach((ch,i)=>{if(ch===' ')return;const c=MORSE[ch],nx=msg[i+1];[...c].forEach((x,j)=>seq.push([x==='.'?u:3*u,j<c.length-1?u:nx===' '?7*u:3*u]))});
+ seq.forEach(([d,g])=>{demoTimers.push(setTimeout(()=>Inp.press('demo'),t));t+=d;demoTimers.push(setTimeout(()=>Inp.release('demo'),t));t+=g});
+ demoTimers.push(setTimeout(stopDemo,t+100));return true}
+$('bDemo').onclick=()=>{if(demoOn){stopDemo();return}if(paused)return;Inp.releaseAll();modal.hidden=false;
+ $('demoNote').textContent='Only letters A–Z and digits 0–9 are sent; spaces separate words, other characters are ignored.';$('demoText').focus();$('demoText').select()};
+$('demoPlay').onclick=()=>{if(startDemo($('demoText').value))closeModal();else $('demoNote').textContent='Enter at least one letter or digit.'};
+modal.addEventListener('pointerdown',e=>{if(e.target===modal)closeModal()});
+$('demoText').addEventListener('keydown',e=>{if(e.key==='Enter')$('demoPlay').click()});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal()});
+/* ===== Boot ===== */
+$('cfgd').open=matchMedia('(min-width:801px)').matches;UI.build();UI.buildCfg();Inp.init();UI.thr();UI.stats();Dec.ui();startStat();
+(function loop(){Rec.tick(T());TL.draw();DB.draw();requestAnimationFrame(loop)})();
+</script></body></html>
