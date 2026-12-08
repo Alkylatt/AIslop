@@ -1,209 +1,153 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Js Games</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIslop System Directory | Project Index</title>
+<style>
+    :root{
+      --bg:#101214; --surface:#191d20; --surface-2:#242a2e; --line:#3b4248;
+      --cyan:#00d5e8; --amber:#ffb000; --steel:#aab4bc; --text:#e8ecef; --muted:#929ba2;
+      --pad:clamp(10px,2.5vw,32px); --gap:8px; --border:1px solid var(--line);
+      --mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+      --head:"Bahnschrift Condensed","Roboto Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;
+      color-scheme:dark;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    [hidden]{display:none!important}
+    html,body{width:100%;height:100%;overflow:hidden}
+    body{background:var(--bg);color:var(--text);font:14px/1.4 var(--mono)}
 
-	<style>
-		body {
-			background-color: black;
-			font-family: 'Share Tech', sans-serif;
-			user-select: none;
-		}
-		div.container {
-			position: absolute;
-			display: flex;
-			flex-direction: column;
-			justify-content: center;
-			align-items: center;
-			
-			top: 0;
-			left: 0;
-				
-			height: 100%;
-			width: 100%;
-			overflow: hidden;
-		}
+    /* Two components: the menu takes its natural height, the list takes the rest.
+       minmax(0,1fr) lets the list shrink so that it scrolls, not the page. */
+    .app{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);height:100vh;height:100dvh}
 
-		/* menu container div */
-		div#menu {
-			display: flex;
-			flex-direction: column;
-			
-			width: 50%;
-			min-width: 400px;
-			max-width: 800px;
-				
-			height: 80%;
-			max-height: 750px;
-			
-			margin-top: 1em;
-			margin-bottom: 1em;
-			
-			border: white 1px solid;
-			
-			overflow-y: scroll;
-			scrollbar-color: white transparent;
-		}
-		div#menu::-webkit-scrollbar-thumb { background-color: white; }
-		div#menu::-webkit-scrollbar-track { background: transparent; }
-		@media(max-width: 1100px) {
-			div#menu {
-				width: 95%;
-			}
-		}
-		/* row anchor */
-		div#menu > a {
-			display: flex;
-			justify-content: space-between;
-			flex-direction: row;
-			
-			text-decoration: none;
-			
-			padding: 0.25em 2.5em;
-			min-height: 64px;
-			text-align: left;
-			overflow: hidden;
-		}
-		div#menu > a:hover {
-			background-color: #333;
-		}
+    .menu{position:relative;overflow:hidden;padding:var(--pad);border-bottom:2px solid var(--line);
+      background:linear-gradient(var(--surface-2) 1px,transparent 1px) 0 0/100% 24px,
+        linear-gradient(90deg,var(--surface-2) 1px,transparent 1px) 0 0/24px 100%,var(--surface)}
+    .menu::after{content:"DIRECTORY";position:absolute;right:-.04em;top:-.15em;pointer-events:none;
+      font:900 clamp(70px,15vw,200px)/1 var(--head);color:var(--text);opacity:.045}
+    .menu>*{position:relative;z-index:1;max-width:1200px;margin-inline:auto}
+    header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+    h1{font:800 clamp(28px,5vw,52px)/.95 var(--head);text-transform:uppercase;letter-spacing:.02em}
+    .sub,.status{font-size:11px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}
+    .status::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
 
-		/* menu text style */
-		div#menu span { /* game name */
-			color: white;
-			line-height: 64px;
-			font-size: 26px;
-		}
+    .row{display:flex;flex-wrap:wrap;gap:var(--gap);margin-top:12px;align-items:center}
+    button,input{font:inherit;color:inherit;border-radius:0}
+    button{cursor:pointer;min-height:38px;padding:6px 12px;background:var(--bg);border:var(--border);color:var(--muted);text-transform:uppercase;transition:background .12s,border-color .12s,color .12s}
+    button:hover{border-color:var(--text);color:var(--text)}
+    button:active{transform:translateY(1px)}
+    :focus-visible{outline:2px solid var(--text);outline-offset:2px}
 
-		/* label style */
-		div#menu span.TAG { /* General Tag Style */
-			font-size: 24px;
-			margin-top: 20px;
-			border-left: 2px solid #333;
-			padding-left: 1em;
-			
-			border: 1px white solid;
-			border-radius: 5px;
-			line-height: 1em;
-			height: 1em;
-			padding: 0.25em 1.5em;
-			margin: auto 1em;
-			text-align: center;
-		}
-		div#menu span.TAGS0 { /* game */
-			color: rgb(102, 255, 97);
-			border-color: rgb(102, 255, 97);
-		}
-		div#menu span.TAGS1 { /* tool */
-			color: rgb(97, 255, 234);
-			border-color: rgb(97, 255, 234);
-		}
-		div#menu span.TAGS2 { /* other */
-			color: rgb(100, 100, 100);
-			border-color: rgb(100, 100, 100);
-		}
-		div#menu span.TAGS3 {
-			color: rgb(47, 253, 47);
-			border-color: rgb(47, 253, 47);
-		}
+    .game{--c:var(--cyan)} .tool{--c:var(--amber)} .other{--c:var(--steel)} .all{--c:var(--text)}
+    .filter{display:flex;align-items:center;gap:10px;font-weight:700}
+    .filter::before{content:"";width:8px;height:8px;border:1px solid var(--c)}
+    .filter b{font-size:11px;padding-left:8px;border-left:var(--border)}
+    .filter[aria-pressed="true"]{color:var(--c);border-color:var(--c);background:var(--surface-2);box-shadow:inset 0 -3px var(--c)}
+    .filter[aria-pressed="true"]::before{background:var(--c);box-shadow:0 0 7px var(--c)}
+    .filter.all[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+    .filter.all[aria-pressed="true"]::before{background:var(--bg);box-shadow:none}
+    .filter.all[aria-pressed="true"] b{border-color:var(--bg)}
+    .filter.all[aria-pressed="mixed"]{color:var(--text);border-style:dashed;border-color:var(--text)}
 
-		a.hide {
-			display: none !important;
-		}
+    .search{display:flex;flex:1 1 260px;align-items:center;border:var(--border);background:var(--bg)}
+    .search:focus-within{border-color:var(--cyan)}
+    .search label{padding:0 10px;color:var(--cyan);font-size:11px;text-transform:uppercase}
+    .search input{flex:1;min-width:0;height:36px;background:none;border:0;font-size:16px}
+    .search input::-webkit-search-cancel-button{display:none}
+    .search button{border-width:0 0 0 1px;min-height:36px}
+    .sort{display:flex}
+    .sort button+button{margin-left:-1px}
+    .sort button[aria-pressed="true"]{background:var(--surface-2);color:var(--text);box-shadow:inset 0 -3px var(--cyan)}
+    .counter{margin-top:10px;font-size:11px;color:var(--muted);letter-spacing:.12em}
 
-		/* filter */
-		#filter_list {
-			border-bottom: white solid 1px;
-			padding: 1em 2.5em;
-			margin: 1em 2.5em;
-			background-color: rgba(0,0,0,0.8);
-		
-			color: white;
-			display: flex;
-			flex-direction: row;
-		}
-		#filter_list > div {
-			border: 1px solid white;
-			border-radius: 5px;
-			
-			font-size: 28px;
-			padding: 8px 16px;
-			margin: 0 8px;
-		}
-		#filter_list > div.active {
-			background-color: white;
-			color: black;
-		}
-		#filter_list > div:hover {
-			background-color: rgba(255,255,255,0.5);
-			color: black;
-		}
+    /* The only scrolling region in the application. */
+    .links{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:var(--pad);scrollbar-color:var(--line) var(--bg)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:var(--gap);max-width:1200px;margin:auto;list-style:none}
+    .grid li{min-width:0;display:flex}
+    .card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;min-height:84px;padding:12px 14px;
+      color:inherit;text-decoration:none;background:var(--surface);border:var(--border);border-left:4px solid var(--c);transition:background .12s,border-color .12s}
+    .card:hover,.card:focus-visible{background:var(--surface-2);border-color:var(--c)}
+    .card:active{background:var(--bg)}
+    .card:focus-visible{outline-offset:-5px}
+    .meta{display:grid;gap:6px;justify-items:start;font-size:10px;color:var(--muted)}
+    .tag{min-width:56px;padding:2px 6px;text-align:center;border:1px solid var(--c);color:var(--c);text-transform:uppercase;font-weight:700}
+    .info{display:block;overflow-wrap:anywhere}
+    .name{display:block;font:700 clamp(19px,2.2vw,23px)/1.1 var(--head);text-transform:uppercase;letter-spacing:.03em}
+    .file,.note{display:block;font-size:11px;color:var(--muted)}
+    .note{margin-top:4px;font-size:12px;color:var(--steel)}
+    .go{display:flex;gap:8px;color:var(--c);font-size:11px;font-weight:700}
+    .go i{font-style:normal;transition:transform .12s}
+    .card:hover .go i,.card:focus-visible .go i{transform:translateX(5px)}
 
+    .empty{max-width:520px;margin:5vh auto;padding:32px 20px;text-align:center;border:1px dashed var(--line);color:var(--muted)}
+    .empty div{font-size:48px;line-height:1;color:var(--amber)}
+    .empty h2{margin:10px 0;color:var(--text);font:800 28px/1.1 var(--head)}
 
-		#button_terminal {
-			position: fixed;
-			right: 32px;
-			bottom: 32px;
-
-			line-height: 100px;
-			text-align: center;
-			font-size: 70px;
-			color: white;
-
-			width: 100px;
-			height: 100px;
-
-			border: white solid 2px;
-			border-radius: 50px;
-
-			transition: 0.2s;
-		}
-		#button_terminal:hover {
-			color: black;
-			background-color: white;
-			transform: scale(1.1);
-
-			cursor: pointer;
-		}
-
-
-		@media (max-width: 600px) {
-			#button_terminal {
-				display: none;
-			}
-		}
-	</style>
-	
-    <!-- import font -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Share+Tech&display=swap" rel="stylesheet">
+    @media (max-width:600px){
+      .row{gap:6px;margin-top:8px}
+      .filters{display:grid;grid-template-columns:1fr 1fr}
+      .filter{justify-content:center}
+      .sort{width:100%} .sort button{flex:1}
+      .card{gap:10px;padding:10px}
+      .go span{display:none}
+    }
+    /* Short screens: reclaim height so the list stays usable. */
+    @media (max-height:520px){
+      .menu{padding-block:6px}
+      header{display:none}
+      .row{margin-top:4px}
+      button{min-height:30px;padding-block:2px}
+      .search input{height:28px} .search button{min-height:28px}
+      .counter{margin-top:4px}
+    }
+    @media (max-width:600px) and (max-height:520px){.filters{grid-template-columns:repeat(4,1fr)}.filter{padding-inline:2px;gap:4px;font-size:11px}.filter::before{display:none}}
+    @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
 </head>
 <body>
-	<div class="container">
-		<div id="filter_list"></div>
-		<div id="menu">
-			<!-- games links will be added here by script -->
-		</div>
-	</div>
+    <main class="app">
+        <section class="menu" aria-label="Filter menu">
+            <header>
+                <div><p class="sub">System directory / Project index</p><h1>Module Launcher</h1></div>
+                <p class="status">System online / <span id="total"></span> registered</p>
+            </header>
+            <div class="row filters" id="filters" role="group" aria-label="Category filters"></div>
+            <div class="row">
+                <div class="search">
+                    <label for="search">Search</label>
+                    <input id="search" type="search" placeholder="name, file, notes" autocomplete="off" spellcheck="false">
+                    <button type="button" id="clear" aria-label="Clear search" hidden>✕</button>
+                </div>
+              <div class="sort" id="sort" role="group" aria-label="Sort order">
+                <button type="button" data-sort="default" aria-pressed="true">Default</button>
+                <button type="button" data-sort="az" aria-pressed="false">A-Z</button>
+                <button type="button" data-sort="za" aria-pressed="false">Z-A</button>
+              </div>
+            </div>
+            <p class="counter" id="counter" role="status"></p>
+        </section>
+
+      <section class="links" id="links" aria-label="Modules">
+        <ul class="grid" id="grid"></ul>
+        <div class="empty" id="empty" hidden>
+          <div aria-hidden="true">⌖</div>
+          <h2>NO MODULES FOUND</h2>
+          <p id="emptyHint"></p>
+        </div>
+      </section>
+    </main>
 </body>
-</html>
 
 <script>
-// TAGS: 0-3
-const TAGS = [
-	"Game",
-	"Tool",
-	"Other"
-]
-const TAG_GAME = 0;
-const TAG_TOOL = 1;
-const TAG_OTHER = 2;
+const TAG_GAME = "game";
+const TAG_TOOL = "tool";
+const TAG_OTHER = "other";
 
-// update game list here
+/* EDIT HERE:
+["displayName", "htmlName", TAG_GAME, ""]
+*/
 const GAMES = [
     // Display name, Folder name, TAGS_Code, Description
     ["Sprite Animation Viewer", "RabbitAnimationSpriteViewer.html", TAG_TOOL, ""],
@@ -244,103 +188,160 @@ const GAMES = [
     ["Endless Runner", "EndlessRunner.html", TAG_GAME, ""],
     ["Unblock", "Unblock.html", TAG_GAME, ""],
     ["BoxPusher", "BoxPusher.html", TAG_GAME, ""]
-	// ["displayName", "htmlName", TAG_GAME, ""]
+    /*
+    ["displayName", "htmlName", TAG_GAME, ""]
+    */
 ];
 
-const MENU = document.getElementById("menu");
-const FILTER_LIST = document.getElementById("filter_list");
+(() => {
+  const TAGS = [TAG_GAME, TAG_TOOL, TAG_OTHER];
+  const state = { enabled: new Set(TAGS), query: "", sort: "default" };
+  const items = new Map(); // GAMES entry -> its <li>, built once
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2, "0");
 
-for(let i=0;i < TAGS.length;i++) {
-    let newButton = document.createElement("div");
-    FILTER_LIST.appendChild(newButton);
-    newButton.id = "filter_"+i;
-    newButton.innerText = TAGS[i];
-}
+  // textContent only, so strings from GAMES are never parsed as HTML.
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
 
-let FilterBtns = [];
-FilterBtns.push(document.getElementById("filter_0"));
-FilterBtns.push(document.getElementById("filter_1"));
-FilterBtns.push(document.getElementById("filter_2"));
-//FilterBtns.push(document.getElementById("filter_3"));
-// listeners
-for(let tag=0;tag < TAGS.length;tag++) {
-    FilterBtns[tag].addEventListener('click', function() {
-        filter(TAGS[tag]);
+  function renderFilters() {
+    ["all", ...TAGS].forEach(tag => {
+      const button = el("button", `filter ${tag}`);
+      button.type = "button";
+      button.dataset.tag = tag;
+      const count = tag === "all" ? GAMES.length : GAMES.filter(g => g[2] === tag).length;
+      button.append(el("span", "", tag), el("b", "", pad(count)));
+      $("filters").append(button);
     });
-}
+  }
 
-let current_filter = null; // current filtering tag
+  function createCard([name, file, tag, notes], index) {
+    const link = el("a", `card ${tag}`);
+    link.href = "./htmls/" + encodeURIComponent(file); // safe for spaces, # and ?
 
+    const meta = el("span", "meta");
+    meta.append(el("span", "tag", tag), el("span", "", `MOD-${pad(index + 1)}`));
+    const info = el("span", "info");
+    info.append(el("span", "name", name), el("span", "file", file));
+    if (notes) info.append(el("span", "note", notes));
+    const go = el("span", "go");
+    go.setAttribute("aria-hidden", "true");
+    go.append(el("span", "", "OPEN"), el("i", "", "→"));
 
-GAMES.forEach(game => {
-    let row = document.createElement("a");
-    let row_name = document.createElement("span");
-    let row_tag = document.createElement("span");
-    MENU.appendChild(row);
-    row.appendChild(row_name);
-    row.appendChild(row_tag);
+    link.append(meta, info, go);
+    const item = el("li");
+    item.append(link);
+    return item;
+  }
 
-    row_name.innerHTML = game[0];
-    row.href = "htmls/" + game[1];
+  // Both helpers return new arrays; GAMES is never mutated.
+  function getFilteredLinks() {
+    const query = state.query.trim().toLowerCase();
+    return GAMES.filter(([name, file, tag, notes]) =>
+      state.enabled.has(tag) &&
+      [name, file, notes].some(text => text.toLowerCase().includes(query)));
+  }
 
-	row_tag.classList.add("TAG");
-    switch(game[2]) {
-        case 0:
-            row_tag.innerHTML = TAGS[0];
-            row_tag.classList.add("TAGS0");
-            break;
-        case 1:
-            row_tag.innerHTML = TAGS[1];
-            row_tag.classList.add("TAGS1");
-            break;
-        case 2:
-            row_tag.innerHTML = TAGS[2];
-            row_tag.classList.add("TAGS2");
-            break;
-        case 3:
-            row_tag.innerHTML = TAGS[3];
-            row_tag.classList.add("TAGS3");
-            break;
+  function getSortedLinks(list) {
+    if (state.sort === "default") return list;
+    const direction = state.sort === "az" ? 1 : -1;
+    return [...list].sort((a, b) =>
+      direction * a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: "base" }));
+  }
+
+  // Reuses existing nodes: reorder and attach only the visible ones.
+  function renderLinks() {
+    const visible = getSortedLinks(getFilteredLinks());
+    $("grid").replaceChildren(...visible.map(entry => items.get(entry)));
+    $("empty").hidden = visible.length > 0;
+    $("emptyHint").textContent = state.query.trim()
+      ? "Clear the search or adjust your category filters."
+      : "Adjust your category filters to see available entries.";
+    $("links").scrollTop = 0;
+    updateResultCounter(visible.length);
+  }
+
+  function updateResultCounter(count) {
+    $("counter").textContent = `SHOWING ${pad(count)} / ${pad(GAMES.length)} MODULES`;
+  }
+
+  // ALL is "true" when every category is on, "mixed" when only some are.
+  function updateFilterStates() {
+    for (const button of $("filters").children) {
+      const tag = button.dataset.tag;
+      let pressed = state.enabled.has(tag);
+      if (tag === "all") {
+        const size = state.enabled.size;
+        pressed = size === TAGS.length ? true : size ? "mixed" : false;
+        button.title = pressed === true ? "Disable all categories" : "Enable all categories";
+      }
+      button.setAttribute("aria-pressed", String(pressed));
     }
-});
+  }
 
-
-function filter(allow_TAGS) {
-    updateFilter(allow_TAGS);
-    let childDivs = MENU.getElementsByTagName("a");
-
-    // no filter, show all
-    if(current_filter == null) {
-        for (let i = 0; i < childDivs.length; i++) {
-            childDivs[i].classList = "";
-        }
-        return;
+  function handleFilterToggle(event) {
+    const button = event.target.closest("button[data-tag]");
+    if (!button) return;
+    const tag = button.dataset.tag;
+    if (tag === "all") {
+      // Everything on: switch all off. Otherwise: switch all on.
+      state.enabled = new Set(state.enabled.size === TAGS.length ? [] : TAGS);
+    } else if (!state.enabled.delete(tag)) {
+      state.enabled.add(tag);
     }
+    updateFilterStates();
+    renderLinks();
+  }
 
-    // show only if tag == allow_TAGS
-    for (let i = 0; i < childDivs.length; i++) {
-        let tag = childDivs[i].getElementsByClassName("TAG")[0].innerHTML;
+  function handleSearchInput() {
+    state.query = $("search").value;
+    $("clear").hidden = !state.query;
+    renderLinks();
+  }
 
-        if(tag == current_filter)
-            childDivs[i].classList = "";
-        else
-            childDivs[i].classList = "hide";
+  function clearSearch() {
+    $("search").value = "";
+    handleSearchInput();
+    $("search").focus();
+  }
+
+  function handleSort(event) {
+    const button = event.target.closest("button[data-sort]");
+    if (!button) return;
+    state.sort = button.dataset.sort;
+    for (const other of $("sort").children) {
+      other.setAttribute("aria-pressed", String(other === button));
     }
-}
+    renderLinks();
+  }
 
+  function initializeApp() {
+    GAMES.forEach((entry, index) => items.set(entry, createCard(entry, index)));
+    $("total").textContent = pad(GAMES.length);
+    renderFilters();
+    updateFilterStates();
 
-function updateFilter(tag) {
-    for(let i=0;i < FilterBtns.length;i++)
-        FilterBtns[i].classList = "";
+    $("filters").addEventListener("click", handleFilterToggle);
+    $("sort").addEventListener("click", handleSort);
+    $("search").addEventListener("input", handleSearchInput);
+    $("search").addEventListener("keydown", e => { if (e.key === "Escape") clearSearch(); });
+    $("clear").addEventListener("click", clearSearch);
+    // Links handle Enter natively; add Space as well.
+    $("grid").addEventListener("keydown", e => {
+      const card = e.target.closest(".card");
+      if (card && e.key === " ") { e.preventDefault(); card.click(); }
+    });
 
-    if(tag != current_filter) // if current_filter already == tag, then reset current_filter
-        for(let i=0;i < TAGS.length;i++) {
-            if(tag == TAGS[i]) {
-                current_filter = tag;
-                FilterBtns[i].classList = "active";
-                return;
-            }
-        }
-    current_filter = null;
-}
+    // Browsers may restore the input's text when you navigate back.
+    window.addEventListener("pageshow", handleSearchInput);
+    handleSearchInput();
+  }
+
+  initializeApp();
+})();
 </script>
+</html>
