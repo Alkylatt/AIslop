@@ -1,0 +1,215 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>8-BALL // SIMULATION 02</title>
+<meta name="claude:search" content="A playable 2D 8-ball pool game with realistic ball physics, mouse and touch aiming, a CPU opponent with three difficulty levels, local two-player and practice modes. Dark industrial brutalist look with monospaced type, amber accents and a green felt table. Also known as billiards.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0d0e0f;--pn:#16181a;--ln:#383c3f;--fg:#cfd2d0;--dim:#7b8184;--am:#e8a020;--gr:#3fae6a;--rd:#d9473a;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.4 "Courier New",ui-monospace,monospace;-webkit-user-select:none;user-select:none;overflow-x:hidden}
+body{min-height:100vh;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:32px 32px}
+#bg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:900 32vw/1 Impact,"Arial Narrow",sans-serif;color:#ffffff06;pointer-events:none;letter-spacing:-.04em;white-space:nowrap;overflow:hidden}
+.wrap{position:relative;max-width:1180px;margin:0 auto;padding:10px}
+h1{font:900 clamp(56px,14vw,130px)/.9 Impact,"Arial Narrow",sans-serif;margin:0;letter-spacing:-.02em;text-transform:uppercase}
+h1 span{color:var(--am)}
+.tag{font-size:11px;color:var(--dim);letter-spacing:.12em;text-transform:uppercase}
+button,select{font:inherit;color:var(--fg);background:var(--pn);border:1px solid var(--ln);padding:8px 12px;border-radius:0;cursor:pointer;text-transform:uppercase;letter-spacing:.06em}
+button:hover{border-color:var(--am);color:var(--am)}button.pri{background:var(--am);color:#111;border-color:var(--am)}button.pri:hover{color:#000;filter:brightness(1.1)}
+#menu{padding:6vh 0}#menu .btns{display:grid;gap:8px;max-width:360px;margin-top:28px}#menu button{text-align:left;font-size:15px;padding:12px 14px}
+.lg{display:flex;gap:10px;margin-top:20px;align-items:center;flex-wrap:wrap}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--ln);padding-bottom:6px;margin-bottom:8px}
+.pl{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:8px;margin-bottom:8px}
+.p{border:1px solid var(--ln);background:var(--pn);padding:8px 10px;border-left:4px solid var(--ln)}
+.p.on{border-color:var(--am);border-left-color:var(--am);box-shadow:inset 0 0 0 1px #e8a02033}
+.p b{font:900 22px/1.1 Impact,"Arial Narrow",sans-serif;display:block;letter-spacing:.03em}
+.ic{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px;min-height:12px}.ic i{width:12px;height:12px;border-radius:50%;border:1px solid #000;display:block}
+.st{border:1px solid var(--ln);background:#0a0b0c;padding:8px 10px;text-align:center;display:flex;flex-direction:column;justify-content:center}
+#turn{font:900 22px/1.1 Impact,"Arial Narrow",sans-serif;letter-spacing:.05em}#msg{font-size:12px;margin-top:3px;min-height:16px}
+.am{color:var(--am)}.gr{color:var(--gr)}.rd{color:var(--rd)}.pop{animation:pop .4s}@keyframes pop{0%{transform:scale(1.15)}100%{transform:none}}
+#tw{width:min(100%,calc((100vh - 330px)*1.8333));min-width:300px;margin:0 auto;border:1px solid var(--ln);background:#000}
+canvas{display:block;width:100%;touch-action:none;cursor:crosshair}
+.ct{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.ct label{display:flex;gap:6px;align-items:center}
+.pw{flex:1;min-width:180px;display:flex;gap:8px;align-items:center}#pm{flex:1;height:10px;border:1px solid var(--ln);background:#0a0b0c}#pbar{height:100%;width:0;background:linear-gradient(90deg,var(--gr),var(--am),var(--rd))}
+input[type=range]{accent-color:var(--am)}
+#log{margin-top:8px;border:1px solid var(--ln);background:var(--pn);height:84px;overflow:auto;padding:4px 8px;font-size:12px;color:var(--dim)}#log div:first-child{color:var(--fg)}
+#ov{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
+.box{background:var(--pn);border:1px solid var(--am);padding:20px;max-width:440px;width:100%;max-height:92vh;overflow:auto}.box h2{font:900 40px/1 Impact,"Arial Narrow",sans-serif;margin:0 0 10px;text-transform:uppercase}
+.box .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.box table{width:100%;border-collapse:collapse}.box td{border-bottom:1px solid var(--ln);padding:3px 4px}.box td+td{text-align:right}
+.set{display:flex;justify-content:space-between;align-items:center;margin:8px 0;gap:10px}
+@media(max-width:700px){.pl{grid-template-columns:1fr 1fr}.st{grid-column:1/3;order:-1}#tw{min-width:0;width:100%}}
+</style></head><body><div id="bg">8-BALL</div>
+<div class="wrap">
+<div id="menu"><div class="tag">SIMULATION / 02 — PHYSICS ENGINE ACTIVE</div><h1>8-Ball<br><span>Pool</span></h1><div class="tag" style="margin-top:8px">TABLE CONFIGURATION: STANDARD ▪ MATCH STATUS: STANDBY</div>
+<div class="btns"><button class="pri" onclick="newGame('ai')">▶ Play vs AI</button><button onclick="newGame('pvp')">▶ Local 2 Player</button><button onclick="newGame('practice')">▶ Practice Mode</button><button onclick="settings()">⚙ Settings</button></div>
+<div class="lg"><span class="tag">AI DIFFICULTY</span><select id="dsel" onchange="S.diff=this.value"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></div></div>
+<div id="game" hidden>
+<div class="top"><span class="tag">SIMULATION / 02 ▪ <span class="gr">●</span> LIVE</span><span><button onclick="pause()">Pause</button></span></div>
+<div class="pl"><div class="p" id="p0"></div><div class="st"><div id="turn"></div><div id="msg"></div></div><div class="p" id="p1"></div></div>
+<div id="tw"><canvas id="cv"></canvas></div>
+<div class="ct"><div class="pw"><span class="tag">POWER</span><div id="pm"><div id="pbar"></div></div><input id="ps" type="range" min="0" max="100" value="0" style="width:90px"><button class="pri" onclick="fireSlider()">Shoot</button></div>
+<label><input type="checkbox" id="as" checked onchange="S.assist=this.checked"> Aim assist</label>
+<label><input type="checkbox" id="sn" checked onchange="S.snd=this.checked"> Sound</label>
+<input type="range" min="0" max="100" value="50" oninput="S.vol=this.value/100" title="Volume" style="width:70px">
+<button id="rr" onclick="rerack()" hidden>Reset rack</button></div>
+<div id="log"></div></div></div>
+<div id="ov" hidden></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),W=1000,H=500,R=12,FR=50,CW=1100,CH=600,DT=1/480;
+const POCK=[[0,0,28],[W/2,-4,25],[W,0,28],[0,H,28],[W/2,H+4,25],[W,H,28]];
+const COL=[0,"#d9b32f","#2a56a8","#b8352c","#5e3a8c","#d8742a","#2b7a4a","#7a2430","#15151a"];
+const typeOf=n=>n===0?"cue":n===8?"eight":n<8?"solid":"stripe",D=Math.hypot;
+const S={vol:.5,snd:true,assist:true,diff:"normal"};let G=null,cv=$("#cv"),X=cv.getContext("2d");
+/* ---------- Audio ---------- */
+const Snd={c:null,go(f,d,v,t,f2){if(!S.snd)return;if(!this.c){try{this.c=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}}const c=this.c;if(c.state==="suspended")c.resume();const o=c.createOscillator(),g=c.createGain(),n=c.currentTime;o.type=t||"sine";o.frequency.setValueAtTime(f,n);if(f2)o.frequency.exponentialRampToValueAtTime(f2,n+d);g.gain.setValueAtTime(Math.max(.001,Math.min(1,v)*S.vol*.5),n);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.connect(g);g.connect(c.destination);o.start();o.stop(n+d+.02)},
+ball(v){this.go(1700+Math.random()*400,.05,v,"triangle",800)},cush(v){this.go(190,.09,v,"sine",90)},pocket(){this.go(150,.25,.8,"sine",55)},cue(v){this.go(650,.06,.3+v,"square",220)},
+win(){[523,659,784,1046].forEach((f,i)=>setTimeout(()=>this.go(f,.3,.5),i*130))},lose(){[300,250,200].forEach((f,i)=>setTimeout(()=>this.go(f,.4,.5,"sawtooth"),i*180))}};
+/* ---------- Setup ---------- */
+const mkStat=()=>({shots:0,pocketed:0,fouls:0,succ:0,scratch:0,pw:0,turns:0,streak:0,best:0});
+function rack(){const B=[{n:0,x:W*.25,y:H/2,vx:0,vy:0,a:true}],sh=a=>a.sort(()=>Math.random()-.5);
+ let so=sh([1,2,3,4,5,6,7]),st=sh([9,10,11,12,13,14,15]);const c1=so.pop(),c2=st.pop(),rest=sh([...so,...st]);if(Math.random()<.5)rest.push(c1,c2);else rest.push(c2,c1);
+ const order=[];let k=0;/* index: row i has i+1 balls; center is row2 idx1, corners are last row ends */
+ for(let i=0;i<5;i++)for(let j=0;j<=i;j++){let n;const pos=order.length;if(pos===4)n=8;else if(pos===10)n=rest[12];else if(pos===14)n=rest[13];else n=rest[k++];order.push(n);
+  B.push({n,x:W*.75+i*R*1.74+i*.4,y:H/2+(j-i/2)*(2*R+.5),vx:0,vy:0,a:true})}return B}
+function newGame(mode){closeM();G={id:Date.now(),mode,balls:rack(),cur:0,groups:[null,null],bih:false,firstBreak:true,state:"idle",over:false,paused:false,stats:[mkStat(),mkStat()],shot:null,aim:0,power:0,drag:null,anim:null,shake:0,mouse:{x:W*.25,y:H/2},msg:"BREAK SHOT",cls:"am",names:mode==="ai"?["YOU","CPU"]:mode==="pvp"?["PLAYER 1","PLAYER 2"]:["YOU","—"]};
+ $("#menu").hidden=true;$("#game").hidden=false;$("#rr").hidden=mode!=="practice";$("#log").innerHTML="";log("Match started — "+(mode==="practice"?"practice":mode==="ai"?"vs CPU ("+S.diff+")":"2 player"));setPow(0);ui();resize();turnStart()}
+function rerack(){if(!G)return;G.balls=rack();G.firstBreak=true;G.state="idle";G.bih=false;log("Rack reset.");ui()}
+/* ---------- Physics ---------- */
+function wall(b,s){if(s>60)Snd.cush(Math.min(1,s/1200))}
+function step(){const B=G.balls;
+ for(const b of B){if(!b.a)continue;b.x+=b.vx*DT;b.y+=b.vy*DT;const s=D(b.vx,b.vy);
+  if(s>0){const n=Math.max(0,s-(90+.9*s)*DT);if(n<6)b.vx=b.vy=0;else{b.vx*=n/s;b.vy*=n/s}}
+  const mY=b.y<32||b.y>H-32,mX=b.x<32||b.x>W-32,mid=Math.abs(b.x-W/2)<26;
+  if(!mY){if(b.x<R&&b.vx<0){b.x=R;b.vx*=-.78;wall(b,s)}else if(b.x>W-R&&b.vx>0){b.x=W-R;b.vx*=-.78;wall(b,s)}}
+  if(!mid&&!mX){if(b.y<R&&b.vy<0){b.y=R;b.vy*=-.78;wall(b,s)}else if(b.y>H-R&&b.vy>0){b.y=H-R;b.vy*=-.78;wall(b,s)}}
+  for(const k of POCK)if(D(b.x-k[0],b.y-k[1])<k[2]){b.a=false;b.vx=b.vy=0;G.shot.pocketed.push(b.n);Snd.pocket();break}}
+ for(let it=0;it<2;it++)for(let i=0;i<B.length;i++){const a=B[i];if(!a.a)continue;for(let j=i+1;j<B.length;j++){const b=B[j];if(!b.a)continue;
+  const dx=b.x-a.x,dy=b.y-a.y,d=D(dx,dy);if(d>=2*R||d===0)continue;const nx=dx/d,ny=dy/d,ov=(2*R-d)/2;
+  a.x-=nx*ov;a.y-=ny*ov;b.x+=nx*ov;b.y+=ny*ov;const vn=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+  if(vn<0){const j2=-(1+.95)*vn/2;a.vx-=j2*nx;a.vy-=j2*ny;b.vx+=j2*nx;b.vy+=j2*ny;if(-vn>40)Snd.ball(Math.min(1,-vn/900));
+   if(G.shot.first===null&&(a.n===0||b.n===0))G.shot.first=a.n===0?b.n:a.n}}}}
+const moving=()=>G.balls.some(b=>b.a&&(b.vx||b.vy));
+/* ---------- Shooting & input ---------- */
+const cpuTurn=()=>G.mode==="ai"&&G.cur===1,cueB=()=>G.balls[0];
+function cleared(p){const g=G.groups[p];return !!g&&!G.balls.some(b=>b.a&&typeOf(b.n)===g)}
+function shoot(pw){const c=cueB(),st=G.stats[G.cur];G.shot={pocketed:[],first:null,isBreak:G.firstBreak,cleared:cleared(G.cur)};
+ const sp=pw*1800;c.vx=Math.cos(G.aim)*sp;c.vy=Math.sin(G.aim)*sp;st.shots++;st.pw+=pw;G.anim={t:0,pull:6+pw*110};Snd.cue(pw);G.shake=pw>.6?pw*5:0;G.state="moving";setPow(0);ui()}
+function setPow(v){if(G)G.power=v;$("#pbar").style.width=v*100+"%";$("#ps").value=v*100}
+$("#ps").oninput=e=>{if(G)setPow(e.target.value/100)};
+function fireSlider(){if(G&&canAct()&&!G.bih&&G.power>.04)shoot(G.power)}
+const canAct=()=>G&&!G.over&&!G.paused&&G.state==="idle"&&!cpuTurn()&&$("#ov").hidden;
+function pos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*CW-FR,y:(e.clientY-r.top)/r.height*CH-FR}}
+function validPlace(p){return p.x>=R&&p.x<=W-R&&p.y>=R&&p.y<=H-R&&!POCK.some(k=>D(p.x-k[0],p.y-k[1])<k[2]+R)&&!G.balls.some(b=>b.a&&b.n&&D(b.x-p.x,b.y-p.y)<2*R+2)}
+function place(p){const c=cueB();c.x=p.x;c.y=p.y;c.vx=c.vy=0;c.a=true;G.bih=false;ui()}
+cv.addEventListener("pointerdown",e=>{if(!canAct())return;const p=pos(e),c=cueB();G.mouse=p;
+ if(G.bih){if(validPlace(p))place(p);return}
+ G.aim=Math.atan2(c.y-p.y,c.x-p.x);G.drag={d0:D(p.x-c.x,p.y-c.y)};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
+cv.addEventListener("pointermove",e=>{if(!G)return;const p=pos(e);G.mouse=p;if(!canAct())return;const c=cueB();
+ if(G.drag)setPow(Math.max(0,Math.min(1,(D(p.x-c.x,p.y-c.y)-G.drag.d0)/180)));else if(!G.bih)G.aim=Math.atan2(c.y-p.y,c.x-p.x)});
+cv.addEventListener("pointerup",()=>{if(!G||!G.drag)return;G.drag=null;if(canAct()&&G.power>.04)shoot(G.power);else setPow(0)});
+cv.addEventListener("pointercancel",()=>{if(G){G.drag=null;setPow(0)}});
+addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("keydown",e=>{if(e.key==="Escape"&&G&&!G.over&&!$("#game").hidden)pause()});
+/* ---------- Rules ---------- */
+function log(t,c){const d=document.createElement("div");d.textContent=t;if(c)d.className=c;const l=$("#log");l.prepend(d);while(l.children.length>40)l.lastChild.remove()}
+function msg(t,c){G.msg=t;G.cls=c||"";ui(true)}
+function respot(n){const b=G.balls.find(b=>b.n===n);b.a=true;b.vx=b.vy=0;b.x=W*.75;b.y=H/2;for(let i=0;i<30&&G.balls.some(o=>o!==b&&o.a&&D(o.x-b.x,o.y-b.y)<2*R);i++)b.x+=R}
+function settle(){const sh=G.shot,pk=sh.pocketed,cur=G.cur,me=G.stats[cur],nm=G.names[cur],cueP=pk.includes(0);let objs=pk.filter(n=>n);
+ if(G.mode==="practice"){objs.forEach(n=>log("Ball "+n+" pocketed.","gr"));me.pocketed+=objs.length;if(objs.length){me.streak+=objs.length;me.best=Math.max(me.best,me.streak);me.succ++}else me.streak=0;
+  if(cueP){me.scratch++;log("Scratch.","rd");G.bih=true;cueB().a=true;cueB().vx=cueB().vy=0;msg("BALL-IN-HAND","am")}else msg(objs.length?"POCKETED":"NO POCKET",objs.length?"gr":"am");
+  if(!G.balls.some(b=>b.n&&b.a))rerack();G.firstBreak=false;G.state="idle";ui();return}
+ me.turns++;let foul=null;const g=G.groups[cur];
+ if(cueP)foul="CUE BALL SCRATCH";else if(sh.first===null)foul="NO BALL CONTACTED";
+ else if(g){const need=sh.cleared?"eight":g;if(typeOf(sh.first)!==need)foul=sh.cleared?"MUST HIT 8-BALL FIRST":"WRONG BALL HIT FIRST"}
+ else if(sh.first===8)foul="8-BALL HIT FIRST";
+ if(objs.includes(8)){if(sh.isBreak){respot(8);objs=objs.filter(n=>n!==8);log("8-ball pocketed on break — re-spotted.","am")}
+  else{const win=sh.cleared&&!foul;log(nm+(win?" legally pocketed the 8-ball.":" pocketed the 8-ball illegally."),win?"gr":"rd");me.pocketed++;endGame(win?cur:1-cur,win?"8-BALL POCKETED":foul&&sh.cleared?foul:"8-BALL POCKETED EARLY");return}}
+ if(cueP){log(nm+" committed a scratch.","rd");me.scratch++}
+ me.pocketed+=objs.length;objs.forEach(n=>log(nm+" pocketed ball "+n+".",foul?"":"gr"));
+ if(!G.groups[cur]&&!foul&&objs.length){const t=typeOf(objs[0]);G.groups[cur]=t;G.groups[1-cur]=t==="solid"?"stripe":"solid";log(nm+" assigned "+t.toUpperCase()+"S.","am")}
+ const own=G.groups[cur]&&objs.some(n=>typeOf(n)===G.groups[cur]);if(!g&&G.groups[cur]&&cleared(cur))log(nm+" cleared all "+G.groups[cur]+"s.","gr");
+ sh.isBreak&&(G.firstBreak=false);G.firstBreak=false;
+ if(foul){me.fouls++;log("FOUL: "+foul,"rd");G.cur=1-cur;G.bih=true;const c=cueB();c.a=true;c.vx=c.vy=0;if(cueP){c.x=W*.25;c.y=H/2}G.state="idle";turnStart("FOUL: "+foul+" — BALL-IN-HAND","rd")}
+ else if(own||(objs.length&&G.groups[cur]===null)){me.succ++;G.state="idle";turnStart(G.groups[cur]&&cleared(cur)?"8-BALL ELIGIBLE":(g?"LEGAL SHOT":typeOf(objs[0]).toUpperCase()+"S ASSIGNED"),"gr")}
+ else{G.cur=1-cur;G.state="idle";turnStart(objs.length?"OPPONENT’S BALL POCKETED":"NO POCKET — TURN ENDS","am")}}
+function turnStart(m,c){if(m)G.msg=m,G.cls=c||"";ui(true);if(cpuTurn()&&!G.over)setTimeout(()=>aiRun(G.id),S.diff==="easy"?700:1000)}
+function endGame(w,why){G.over=true;G.state="over";const win=G.mode==="ai"?w===0:true;ui();G.msg=why;
+ if(G.mode==="ai"){win?Snd.win():Snd.lose()}else Snd.win();
+ setTimeout(()=>{const t=G.mode==="ai"?(win?"Victory":"Defeat"):G.names[w]+" wins";const rows=[["Shots","shots"],["Balls pocketed","pocketed"],["Fouls","fouls"],["Successful shots","succ"],["Scratches","scratch"],["Total turns","turns"]];
+  const tb=rows.map(r=>`<tr><td>${r[0]}</td><td>${G.stats[0][r[1]]}</td><td>${G.stats[1][r[1]]}</td></tr>`).join("")+`<tr><td>Avg power</td><td>${avgP(0)}</td><td>${avgP(1)}</td></tr>`;
+  modal(`<div class="tag">MATCH COMPLETE — ${why}</div><h2 class="${win?"gr":"rd"}">${t}</h2><table><tr><td></td><td>${G.names[0]}</td><td>${G.names[1]}</td></tr>${tb}</table><div class="row"><button class="pri" onclick="newGame(G.mode)">Rematch</button><button onclick="toMenu()">Main menu</button></div>`)},700)}
+const avgP=i=>G.stats[i].shots?Math.round(G.stats[i].pw/G.stats[i].shots*100)+"%":"—";
+/* ---------- AI ---------- */
+function targets(p){const g=G.groups[p],B=G.balls.filter(b=>b.a&&b.n);if(!g)return B.filter(b=>b.n!==8);return cleared(p)?B.filter(b=>b.n===8):B.filter(b=>typeOf(b.n)===g)}
+function segD(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/l)):0;return D(px-ax-t*dx,py-ay-t*dy)}
+function bestShot(cx,cy){const T=targets(G.cur),cands=[],hard=S.diff!=="easy";
+ for(const b of T)for(const k of POCK){const px=k[0]+(W/2-k[0])*.03,py=k[1]+(H/2-k[1])*(k[1]<0||k[1]>H?0:.03);let ux=px-b.x,uy=py-b.y;const dp=D(ux,uy);ux/=dp;uy/=dp;
+  const gx=b.x-ux*2*R,gy=b.y-uy*2*R;if(gx<R||gx>W-R||gy<R||gy>H-R)continue;let vx=gx-cx,vy=gy-cy;const dc=D(vx,vy);if(dc<2)continue;vx/=dc;vy/=dc;
+  const cut=vx*ux+vy*uy;if(cut<.15)continue;let sc=cut*400-dc*.3-dp*.4;
+  for(const o of G.balls){if(!o.a||o.n===b.n)continue;if(o.n!==0&&segD(o.x,o.y,cx,cy,gx,gy)<2*R-1)sc-=hard?900:300;if(o.n!==0&&segD(o.x,o.y,b.x,b.y,px,py)<2*R-1)sc-=hard?900:300}
+  if(hard){const tx=vx-ux*cut,ty=vy-uy*cut,ex=gx+tx*160,ey=gy+ty*160;if(POCK.some(q=>D(q[0]-ex,q[1]-ey)<60))sc-=250}
+  cands.push({sc,ang:Math.atan2(vy,vx),pw:Math.min(1,(dc+dp)*.9/1800*1.15+.12)*(1+(1-cut)*.7)})}
+ cands.sort((a,b)=>b.sc-a.sc);if(!cands.length){const b=T.reduce((m,o)=>D(o.x-cx,o.y-cy)<D(m.x-cx,m.y-cy)?o:m,T[0]);return{sc:-9999,ang:Math.atan2(b.y-cy,b.x-cx),pw:.45}}
+ let c=cands[0];const r=Math.random();if(S.diff==="easy"&&r<.35)c=cands[Math.random()*cands.length|0];else if(S.diff==="normal"&&r<.15&&cands[1])c=cands[1];
+ return c}
+function aiRun(id){if(!G||G.id!==id||G.over||!cpuTurn())return;if(G.paused||G.state!=="idle"||!$("#ov").hidden){setTimeout(()=>aiRun(id),300);return}
+ ui();const noise={easy:.05,normal:.015,hard:.004}[S.diff];
+ if(G.bih){let best=null;for(let i=0;i<40;i++){const p={x:R+Math.random()*(W-2*R),y:R+Math.random()*(H-2*R)};if(!validPlace(p))continue;const s=bestShot(p.x,p.y);const sc=S.diff==="easy"?Math.random():s.sc;if(!best||sc>best.sc)best={sc,p}}
+  place(best?best.p:{x:W*.25,y:H/2});if(!validPlace(cueB())&&false)return}
+ const c=cueB();let s;if(G.firstBreak)s={ang:Math.atan2(H/2-c.y,W*.75-c.x),pw:.95};else s=bestShot(c.x,c.y);
+ G.aim=s.ang+(Math.random()-.5)*2*noise;let pw=Math.min(S.diff==="hard"?.85:1,s.pw*(1+(Math.random()-.5)*(S.diff==="easy"?.5:.12)));if(G.firstBreak)pw=.9;
+ setTimeout(()=>{if(G&&G.id===id&&!G.over&&G.state==="idle"&&!G.paused)shoot(Math.max(.12,pw));else if(G&&G.id===id&&!G.over)setTimeout(()=>aiRun(id),300)},600)}
+/* ---------- Rendering ---------- */
+function ray(x,y,dx,dy){let t=Math.min(dx>0?(W-R-x)/dx:dx<0?(R-x)/dx:1e9,dy>0?(H-R-y)/dy:dy<0?(R-y)/dy:1e9),hit=null;
+ for(const b of G.balls){if(!b.a||!b.n)continue;const fx=b.x-x,fy=b.y-y,pr=fx*dx+fy*dy;if(pr<=0)continue;const p2=fx*fx+fy*fy-pr*pr;if(p2>4*R*R)continue;const tt=pr-Math.sqrt(4*R*R-p2);if(tt<t){t=tt;hit=b}}return{t,hit}}
+function ball(b,x0,y0,alpha){X.save();X.translate(x0,y0);X.globalAlpha=alpha||1;
+ const sh=X.createRadialGradient(3,5,1,3,5,R*1.4);sh.addColorStop(0,"#0007");sh.addColorStop(1,"#0000");X.fillStyle=sh;X.beginPath();X.arc(3,5,R*1.4,0,7);X.fill();
+ X.beginPath();X.arc(0,0,R,0,7);X.fillStyle=b.n===0?"#e8e6df":b.n>8?"#e8e6df":COL[b.n>8?b.n-8:b.n];X.fill();
+ if(b.n>8){X.save();X.clip();X.fillStyle=COL[b.n-8];X.fillRect(-R,-R*.55,2*R,R*1.1);X.restore()}
+ if(b.n){X.beginPath();X.arc(0,0,R*.46,0,7);X.fillStyle="#eee";X.fill();X.fillStyle="#111";X.font="bold 9px Arial";X.textAlign="center";X.textBaseline="middle";X.fillText(b.n,0,.5)}
+ const g=X.createRadialGradient(-R*.35,-R*.4,1,0,0,R);g.addColorStop(0,"#fff9");g.addColorStop(.25,"#fff0");g.addColorStop(.75,"#0000");g.addColorStop(1,"#0006");X.beginPath();X.arc(0,0,R,0,7);X.fillStyle=g;X.fill();X.restore()}
+function draw(){const w=cv.clientWidth;if(!w)return;const dpr=devicePixelRatio||1,pw=Math.round(w*dpr);if(cv.width!==pw){cv.width=pw;cv.height=Math.round(pw*CH/CW)}
+ const sc=cv.width/CW;X.setTransform(sc,0,0,sc,0,0);let sx=0,sy=0;if(G&&G.shake>0){sx=(Math.random()-.5)*G.shake;sy=(Math.random()-.5)*G.shake;G.shake*=.88;if(G.shake<.2)G.shake=0}
+ X.translate(sx,sy);let g=X.createLinearGradient(0,0,0,CH);g.addColorStop(0,"#3a2e25");g.addColorStop(1,"#1c1612");X.fillStyle=g;X.fillRect(-10,-10,CW+20,CH+20);
+ X.strokeStyle="#0008";X.lineWidth=2;X.strokeRect(6,6,CW-12,CH-12);X.fillStyle="#1a4130";X.fillRect(FR-22,FR-22,W+44,H+44);
+ X.fillStyle="#e8a02088";for(let k=1;k<8;k++)if(k!==4)for(const y of[FR-36,FR+H+36]){X.fillRect(FR+k*W/8-2,y-2,4,4)}X.fillText&&(X.font="9px monospace",X.textAlign="left",X.textBaseline="alphabetic",X.fillStyle="#e8a02099",X.fillText("SIM/02 ▪ STANDARD 2:1",12,CH-12));
+ X.translate(FR,FR);g=X.createRadialGradient(W/2,H/2,50,W/2,H/2,W*.62);g.addColorStop(0,"#1f6a4a");g.addColorStop(1,"#0f3d2a");X.fillStyle=g;X.fillRect(0,0,W,H);
+ X.strokeStyle="#ffffff1f";X.lineWidth=1;X.beginPath();X.moveTo(W*.25,0);X.lineTo(W*.25,H);X.stroke();X.fillStyle="#ffffff30";for(const px of[W*.25,W*.75]){X.beginPath();X.arc(px,H/2,3,0,7);X.fill()}
+ X.strokeStyle="#082016";X.lineWidth=3;X.strokeRect(0,0,W,H);
+ for(const k of POCK){const r=X.createRadialGradient(k[0],k[1],2,k[0],k[1],k[2]+8);r.addColorStop(0,"#000");r.addColorStop(.75,"#000");r.addColorStop(1,"#0000");X.fillStyle=r;X.beginPath();X.arc(k[0],k[1],k[2]+8,0,7);X.fill()}
+ if(!G)return;const c=cueB(),human=!cpuTurn();
+ for(const b of G.balls){if(b.a&&!(b.n===0&&G.bih))ball(b,b.x,b.y)}
+ if(G.bih&&G.state==="idle"&&!G.over){const m=G.mouse,p={x:Math.max(R,Math.min(W-R,m.x)),y:Math.max(R,Math.min(H-R,m.y))};if(cpuTurn()){}else ball(c,p.x,p.y,validPlace(p)?.75:.3)}
+ if(G.state==="idle"&&!G.bih&&!G.over&&c.a){const a=G.aim,dx=Math.cos(a),dy=Math.sin(a);
+  if(S.assist&&human){const r=ray(c.x,c.y,dx,dy),ex=c.x+dx*r.t,ey=c.y+dy*r.t;X.setLineDash([8,7]);X.strokeStyle="#ffffff70";X.lineWidth=1.5;X.beginPath();X.moveTo(c.x,c.y);X.lineTo(ex,ey);X.stroke();
+   X.beginPath();X.arc(ex,ey,R,0,7);X.stroke();if(r.hit){const nx=(r.hit.x-ex)/(2*R),ny=(r.hit.y-ey)/(2*R),d=dx*nx+dy*ny;X.strokeStyle="#e8a020cc";X.beginPath();X.moveTo(r.hit.x,r.hit.y);X.lineTo(r.hit.x+nx*90,r.hit.y+ny*90);X.stroke();
+    X.strokeStyle="#ffffff40";X.beginPath();X.moveTo(ex,ey);X.lineTo(ex+(dx-nx*d)*45,ey+(dy-ny*d)*45);X.stroke()}X.setLineDash([])}
+  let pull=G.drag?6+G.power*110:8;if(G.anim)pull=G.anim.pull*(1-G.anim.t/.08);cue(c,a,pull)}
+ else if(G.anim)cue(c,G.aim,G.anim.pull*(1-G.anim.t/.08))}
+function cue(c,a,pull){X.save();X.translate(c.x,c.y);X.rotate(a);const s=R+pull,L=330,g=X.createLinearGradient(-s-L,0,-s,0);g.addColorStop(0,"#241a12");g.addColorStop(.5,"#8a5a30");g.addColorStop(1,"#d9b98a");
+ X.fillStyle=g;X.beginPath();X.moveTo(-s,-1.8);X.lineTo(-s-L,-4.5);X.lineTo(-s-L,4.5);X.lineTo(-s,1.8);X.fill();X.fillStyle="#5a8aa8";X.fillRect(-s-3,-1.8,3,3.6);X.restore()}
+/* ---------- UI ---------- */
+function ui(anim){if(!G)return;for(let i=0;i<2;i++){const g=G.groups[i],rem=g?G.balls.filter(b=>b.a&&typeOf(b.n)===g):[],e=$("#p"+i);
+  e.className="p"+(G.cur===i&&!G.over&&(G.mode!=="practice"||i===0)?" on":"");if(G.mode==="practice"&&i===1){e.innerHTML=`<div class="tag">PRACTICE</div><b>FREE PLAY</b><div class="tag">Shots ${G.stats[0].shots} ▪ Pocketed ${G.stats[0].pocketed}<br>Streak ${G.stats[0].streak} ▪ Best ${G.stats[0].best}</div>`;continue}
+  e.innerHTML=`<div class="tag">PLAYER 0${i+1}</div><b>${G.names[i]}</b><div class="am">${g?g.toUpperCase()+"S":"UNASSIGNED"}</div><div class="tag">REMAINING: ${g?String(rem.length).padStart(2,"0"):"--"}</div><div class="ic">${rem.map(b=>`<i style="background:${b.n>8?"linear-gradient(#e8e6df 30%,"+COL[b.n-8]+" 30% 70%,#e8e6df 70%)":COL[b.n]}"></i>`).join("")}</div>`}
+ const t=$("#turn");let tt;if(G.over)tt="MATCH OVER";else if(G.state==="moving")tt="BALLS IN MOTION";else if(cpuTurn())tt="AI THINKING...";else if(G.mode==="pvp")tt=G.names[G.cur]+"’S TURN";else tt="YOUR TURN";
+ if(G.mode==="ai"&&G.cur===1&&G.state==="idle"&&!G.over)tt="AI THINKING...";t.textContent=tt;t.className=G.state==="moving"?"":cpuTurn()?"am":"gr";
+ const m=$("#msg");m.textContent=G.bih&&G.state==="idle"&&!cpuTurn()?(G.msg+(G.msg.includes("HAND")?"":" ▪ BALL-IN-HAND: CLICK TO PLACE")):G.msg;m.className=G.cls;if(anim){m.classList.remove("pop");void m.offsetWidth;m.classList.add("pop")}}
+function modal(h){$("#ov").innerHTML='<div class="box">'+h+"</div>";$("#ov").hidden=false}
+function closeM(){$("#ov").hidden=true}
+function pause(){if(!G||G.over)return;G.paused=true;modal(`<div class="tag">SIMULATION PAUSED</div><h2>Paused</h2><div class="row"><button class="pri" onclick="resume()">Resume</button><button onclick="conf('restart')">Restart match</button><button onclick="settings(1)">Settings</button><button onclick="conf('menu')">Main menu</button></div>`)}
+function resume(){closeM();if(G)G.paused=false}
+function conf(a){modal(`<h2>Abandon match?</h2><div class="tag">Current progress will be lost.</div><div class="row"><button class="pri" onclick="${a==="menu"?"toMenu()":"newGame(G.mode)"}">Confirm</button><button onclick="pause()">Cancel</button></div>`)}
+function toMenu(){closeM();G=null;$("#game").hidden=true;$("#menu").hidden=false}
+function settings(p){modal(`<div class="tag">CONFIGURATION</div><h2>Settings</h2>
+<div class="set">AI difficulty<select onchange="S.diff=this.value;$('#dsel').value=this.value"><option value="easy"${S.diff==="easy"?" selected":""}>Easy</option><option value="normal"${S.diff==="normal"?" selected":""}>Normal</option><option value="hard"${S.diff==="hard"?" selected":""}>Hard</option></select></div>
+<div class="set">Volume<input type="range" min="0" max="100" value="${S.vol*100}" oninput="S.vol=this.value/100"></div>
+<div class="set">Sound effects<input type="checkbox" ${S.snd?"checked":""} onchange="S.snd=this.checked;$('#sn').checked=this.checked"></div>
+<div class="set">Aim assist / trajectory<input type="checkbox" ${S.assist?"checked":""} onchange="S.assist=this.checked;$('#as').checked=this.checked"></div>
+<div class="row"><button class="pri" onclick="${p?"pause()":"closeM()"}">Back</button></div>`)}
+function resize(){draw()}addEventListener("resize",resize);
+/* ---------- Main loop ---------- */
+let last=0,acc=0;function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000||0);last=t;
+ if(G&&!G.paused){if(G.anim){G.anim.t+=dt;if(G.anim.t>.08)G.anim=null}
+  if(G.state==="moving"){acc+=dt;while(acc>=DT){step();acc-=DT}if(!moving()){acc=0;G.state="settling";settle()}}}
+ draw()}
+requestAnimationFrame(loop);
+</script></body></html>

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>UNIT//SYSTEM</title>
+<meta name="claude:search" content="Industrial-style universal unit converter with 18 categories including length, temperature, data storage and number bases. Scroll-wheel style unit selectors, history, favorites and settings. Looks like a dark engineering instrument panel.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#101113;--s1:#191B1F;--s2:#22252A;--tx:#F0F0EA;--mu:#858A91;--ac:#FF6B35;--cy:#36D9E8;--bd:#383B40;--mono:ui-monospace,Menlo,Consolas,"Courier New",monospace;--cond:Impact,"Arial Narrow","Helvetica Neue",Arial,sans-serif;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*:before,*:after{box-sizing:inherit}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px var(--mono);overflow-x:hidden;min-height:100vh;position:relative}
+body:before{content:"";position:fixed;inset:0;background:linear-gradient(var(--bd) 1px,transparent 1px) 0 0/48px 48px,linear-gradient(90deg,var(--bd) 1px,transparent 1px) 0 0/48px 48px;opacity:.18;pointer-events:none}
+body:after{content:"";position:fixed;left:0;right:0;height:120px;top:-120px;background:linear-gradient(transparent,rgba(54,217,232,.07),transparent);animation:scan 7s linear infinite;pointer-events:none}
+@keyframes scan{to{transform:translateY(130vh)}}
+.bg{position:fixed;font:900 24vw/0.8 var(--cond);color:var(--tx);opacity:.035;white-space:nowrap;pointer-events:none;user-select:none}
+.bg.a{left:-3vw;top:12vh}.bg.b{right:-12vw;bottom:-2vh}
+.wrap{position:relative;max-width:1080px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:12px;border:1px solid var(--bd);background:var(--s1);padding:10px 14px}
+.logo{width:38px;height:38px;flex:none}
+h1{margin:0;font:400 28px/1 var(--cond);letter-spacing:.04em}h1 span{color:var(--ac)}
+.sub{font-size:10px;color:var(--mu);letter-spacing:.18em}
+.grow{flex:1;min-width:0}
+.stat{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--cy);letter-spacing:.15em;white-space:nowrap}
+.led{width:8px;height:8px;background:var(--cy);border-radius:50%;box-shadow:0 0 8px var(--cy);animation:bl 2s infinite}@keyframes bl{50%{opacity:.35}}
+button{font:inherit;color:var(--tx);background:var(--s2);border:1px solid var(--bd);cursor:pointer;transition:.15s;min-height:40px;padding:0 12px}
+button:hover{border-color:var(--ac);box-shadow:0 0 12px rgba(255,107,53,.35)}button:active{transform:translateY(1px)}
+button:focus-visible,.sel:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+nav{display:flex;gap:6px;overflow-x:auto;margin:12px 0;padding-bottom:6px;scrollbar-width:thin}
+nav button{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:78px;font:11px var(--cond);letter-spacing:.1em;text-transform:uppercase;padding:6px 8px}
+nav button b{font:400 20px/1 var(--mono);color:var(--mu)}
+nav button.on{background:var(--ac);color:#101113;border-color:var(--ac)}nav button.on b{color:#101113}
+.panels{display:grid;grid-template-columns:1fr 64px 1fr;align-items:center;transition:opacity .2s,transform .2s}.panels.sw{opacity:0;transform:translateY(6px)}
+.panel{border:1px solid var(--bd);background:var(--s1);padding:14px;position:relative;min-width:0}
+.panel:before,.panel:after{content:"+";position:absolute;color:var(--ac);font-size:12px;line-height:1}.panel:before{top:3px;left:5px}.panel:after{bottom:3px;right:5px}
+.lab{font:400 13px var(--cond);letter-spacing:.25em;color:var(--mu);display:flex;justify-content:space-between}
+.disp{position:relative;margin:8px 0;background:var(--bg);border:1px solid var(--bd);min-height:78px;display:flex;align-items:center}
+.disp:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px rgba(255,107,53,.2)}
+#inp{flex:1;min-width:0;background:none;border:0;color:var(--tx);font:700 34px var(--mono);padding:10px 44px 10px 12px;outline:0}
+#out{flex:1;min-width:0;font:700 34px var(--mono);padding:10px 48px 10px 12px;color:var(--cy);overflow-wrap:anywhere;line-height:1.1}
+#out.err{color:var(--ac);font-size:20px}#out.hl{animation:hl .5s}@keyframes hl{from{background:rgba(54,217,232,.25)}}
+.ib{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:38px;min-height:38px;padding:0;background:none}
+.uname{font:400 18px var(--cond);letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px;min-height:22px}.uname i{color:var(--cy);font:12px var(--mono);font-style:normal}
+.sel{position:relative;height:220px;overflow:hidden;border:1px solid var(--bd);background:var(--s2);touch-action:none;cursor:grab;user-select:none;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
+.sel:active{cursor:grabbing}
+.mark{position:absolute;left:0;right:0;top:88px;height:44px;border-top:1px solid var(--ac);border-bottom:1px solid var(--ac);background:rgba(255,107,53,.12);pointer-events:none}
+.mark:before,.mark:after{position:absolute;top:10px;color:var(--ac);font-weight:700}.mark:before{content:">";left:10px}.mark:after{content:"<";right:10px}
+.it{position:absolute;left:0;right:0;top:0;height:44px;display:flex;align-items:center;justify-content:center;gap:10px;font:400 15px var(--cond);letter-spacing:.06em;text-transform:uppercase;pointer-events:none;will-change:transform,opacity;white-space:nowrap}
+.it i{font:11px var(--mono);color:var(--cy);font-style:normal}.it.on{font-size:20px;color:var(--tx)}
+.swap{justify-self:center;width:48px;height:48px;border-radius:50%;padding:0;font-size:22px;color:var(--ac);background:var(--bg)}
+.swap svg{transition:transform .4s}.swap.spin svg{transform:rotate(180deg)}
+.card{border:1px solid var(--bd);background:var(--s1);margin-top:12px;padding:12px 14px}
+.card h2{margin:0 0 8px;font:400 14px var(--cond);letter-spacing:.2em;color:var(--mu);display:flex;justify-content:space-between;align-items:center}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.sum small{display:block;color:var(--mu);font-size:10px;letter-spacing:.15em}.sum div{overflow-wrap:anywhere}
+.eq{margin-top:10px;padding-top:8px;border-top:1px dashed var(--bd);color:var(--cy)}
+details summary{cursor:pointer;color:var(--mu);font:14px var(--cond);letter-spacing:.2em}details p{margin:6px 0;color:var(--mu);font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{min-height:36px;font-size:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.h{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;font-size:12px;margin-bottom:4px;background:var(--bg)}.h span:last-child{color:var(--mu);white-space:nowrap}.h span:first-child{overflow-wrap:anywhere}
+.empty{color:var(--mu);font-size:12px}
+dialog{background:var(--s1);color:var(--tx);border:1px solid var(--ac);padding:18px;max-width:380px;width:92vw}dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0}dialog select{background:var(--bg);color:var(--tx);border:1px solid var(--bd);padding:8px;font:inherit}
+dialog h3{margin:0 0 8px;font:400 22px var(--cond);letter-spacing:.1em}dialog p{font-size:11px;color:var(--mu);line-height:1.6}
+footer{margin:14px 0;color:var(--mu);font-size:10px;letter-spacing:.15em;text-align:center}
+.rm *,.rm body:after{animation:none!important;transition:none!important}.rm body:after{display:none}
+@media(prefers-reduced-motion:reduce){body:after{display:none}*{animation:none!important;transition:none!important}}
+@media(max-width:760px){.panels{grid-template-columns:1fr}.swap{margin:-6px 0;transform:rotate(90deg);z-index:2}.sum,.row{grid-template-columns:1fr}.stat span{display:none}#inp,#out{font-size:28px}h1{font-size:22px}.sub{font-size:8px}}
+</style></head>
+<body>
+<div class="bg a">CONVERT</div><div class="bg b">MEASURE</div>
+<div class="wrap">
+<header>
+<svg class="logo" viewBox="0 0 38 38" aria-hidden="true"><rect x="1" y="1" width="36" height="36" fill="none" stroke="#FF6B35" stroke-width="2"/><path d="M8 28V10M8 28h22M8 22h4M8 16h4M16 28v-4M24 28v-4" stroke="#F0F0EA" stroke-width="2" fill="none"/><circle cx="26" cy="12" r="4" fill="#36D9E8"/></svg>
+<div class="grow"><h1>UNIT<span>//</span>SYSTEM</h1><div class="sub">UNIVERSAL MEASUREMENT CONVERTER</div></div>
+<div class="stat"><i class="led"></i><span>SYSTEM ONLINE</span></div>
+<button id="setb" title="Settings" aria-label="Settings">⚙</button>
+</header>
+<nav id="cats" aria-label="Categories"></nav>
+<section class="panels" id="panels">
+<div class="panel"><div class="lab"><span>SOURCE</span><span id="sid">ID-01</span></div>
+<div class="disp"><input id="inp" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Source value" title="Ctrl/Cmd+K to focus"><button class="ib" id="clr" title="Clear (Esc)" aria-label="Clear">✕</button></div>
+<div class="uname" id="un1"></div><div class="sel" id="s1" tabindex="0" role="listbox" aria-label="Source unit"><div class="mark"></div></div></div>
+<button class="swap" id="swap" title="Swap units (Ctrl/Cmd+Shift+S)" aria-label="Swap units"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg></button>
+<div class="panel"><div class="lab"><span>RESULT</span><span id="rid">ID-02</span></div>
+<div class="disp"><div id="out" aria-live="polite"></div><button class="ib" id="copy" title="Copy result (Ctrl/Cmd+Shift+C)" aria-label="Copy result">⧉</button></div>
+<div class="uname" id="un2"></div><div class="sel" id="s2" tabindex="0" role="listbox" aria-label="Destination unit"><div class="mark"></div></div></div>
+</section>
+<section class="card"><h2><span>CONVERSION SUMMARY</span><button id="fav" title="Favorite this conversion" aria-label="Favorite">☆</button></h2>
+<div class="sum"><div><small>SOURCE</small><span id="sm1"></span></div><div><small>RESULT</small><span id="sm2"></span></div><div><small>FORMULA</small><span id="sm3"></span></div></div>
+<div class="eq" id="eq"></div>
+<details style="margin-top:10px"><summary>MORE INFO</summary><div id="info"></div></details></section>
+<section class="card"><h2><span>QUICK PRESETS</span></h2><div class="chips" id="pre"></div></section>
+<div class="row"><section class="card"><h2><span>FAVORITES</span></h2><div id="favs"></div></section>
+<section class="card"><h2><span>RECENT</span></h2><div id="hist"></div></section></div>
+<footer>UNIT//SYSTEM · ALL COMPUTATION LOCAL · CTRL/CMD+K FOCUS INPUT</footer>
+</div>
+<dialog id="dlg"><h3>SETTINGS</h3>
+<label>Decimal precision<select id="o-p"><option value="auto">Auto</option><option>2</option><option>4</option><option>6</option><option>8</option><option>12</option></select></label>
+<label>Thousands separator<input type="checkbox" id="o-sep"></label>
+<label>Auto scientific notation<input type="checkbox" id="o-sci"></label>
+<label>Default category<select id="o-c"></select></label>
+<label>Reduce animation<input type="checkbox" id="o-rm"></label>
+<label><button id="o-h">Clear history</button><button id="o-r">Reset all</button></label>
+<p>SHORTCUTS<br>Ctrl/Cmd+K focus input · Ctrl/Cmd+Shift+C copy · Ctrl/Cmd+Shift+S swap · Esc clear · ↑ ↓ Home End on a selector</p>
+<button id="o-x" style="width:100%">CLOSE</button></dialog>
+<script>
+/* ===== UNIT DEFINITIONS ===== */
+const $=s=>document.querySelector(s);
+const lin=(...a)=>a.map(x=>({n:x[0],s:x[1],f:x[2]}));
+const TT=(n,s,to,from)=>({n,s,to,from});
+const GAL=3.785411784,MI=1609.344,PI=Math.PI;
+const CATS=[
+{k:'length',n:'Length',i:'↔',u:lin(['Nanometer','nm',1e-9],['Micrometer','µm',1e-6],['Millimeter','mm',1e-3],['Centimeter','cm',.01],['Meter','m',1],['Kilometer','km',1e3],['Inch','in',.0254],['Foot','ft',.3048],['Yard','yd',.9144],['Mile','mi',MI],['Nautical Mile','nmi',1852],['Astronomical Unit','AU',149597870700],['Light Year','ly',9460730472580800])},
+{k:'temp',n:'Temperature',i:'°',t:'temp',u:[TT('Celsius','°C',v=>v+273.15,k=>k-273.15),TT('Fahrenheit','°F',v=>(v-32)*5/9+273.15,k=>(k-273.15)*9/5+32),TT('Kelvin','K',v=>v,k=>k),TT('Rankine','°R',v=>v*5/9,k=>k*9/5)]},
+{k:'mass',n:'Weight / Mass',i:'⚖',u:lin(['Microgram','µg',1e-9],['Milligram','mg',1e-6],['Gram','g',.001],['Kilogram','kg',1],['Metric Ton','t',1000],['Ounce','oz',.028349523125],['Pound','lb',.45359237],['Stone','st',6.35029318],['US Short Ton','ton',907.18474],['UK Long Ton','LT',1016.0469088])},
+{k:'vol',n:'Volume',i:'◫',u:lin(['Milliliter','mL',.001],['Liter','L',1],['Cubic Centimeter','cm³',.001],['Cubic Meter','m³',1000],['Teaspoon (US)','tsp',.00492892159375],['Tablespoon (US)','tbsp',.01478676478125],['Fluid Ounce (US)','fl oz',.0295735295625],['Cup (US)','cup',.2365882365],['Pint (US)','pt',.473176473],['Quart (US)','qt',.946352946],['Gallon (US)','gal',GAL],['Imperial Gallon','imp gal',4.54609])},
+{k:'area',n:'Area',i:'▦',u:lin(['Square Millimeter','mm²',1e-6],['Square Centimeter','cm²',1e-4],['Square Meter','m²',1],['Hectare','ha',1e4],['Square Kilometer','km²',1e6],['Square Inch','in²',6.4516e-4],['Square Foot','ft²',.09290304],['Square Yard','yd²',.83612736],['Acre','ac',4046.8564224],['Square Mile','mi²',2589988.110336])},
+{k:'speed',n:'Speed',i:'➚',u:lin(['Meter per Second','m/s',1],['Kilometer per Hour','km/h',1/3.6],['Mile per Hour','mph',.44704],['Foot per Second','ft/s',.3048],['Knot','kn',1852/3600],['Mach (sea level, 15°C)','Ma',340.29])},
+{k:'time',n:'Time',i:'◷',note:'Month = 30.436875 days and year = 365.2425 days (average Gregorian durations, not calendar-aware).',u:lin(['Nanosecond','ns',1e-9],['Microsecond','µs',1e-6],['Millisecond','ms',1e-3],['Second','s',1],['Minute','min',60],['Hour','h',3600],['Day','d',86400],['Week','wk',604800],['Month (avg)','mo',2629746],['Year (avg)','yr',31556952])},
+{k:'energy',n:'Energy',i:'ϟ',u:lin(['Joule','J',1],['Kilojoule','kJ',1e3],['Calorie','cal',4.184],['Kilocalorie','kcal',4184],['Watt-hour','Wh',3600],['Kilowatt-hour','kWh',3.6e6],['Electronvolt','eV',1.602176634e-19],['British Thermal Unit','BTU',1055.05585262])},
+{k:'power',n:'Power',i:'⏻',u:lin(['Watt','W',1],['Kilowatt','kW',1e3],['Megawatt','MW',1e6],['Horsepower (mech.)','hp',745.69987158227],['Metric Horsepower','PS',735.49875],['BTU per Hour','BTU/h',.29307107017])},
+{k:'press',n:'Pressure',i:'◉',u:lin(['Pascal','Pa',1],['Kilopascal','kPa',1e3],['Megapascal','MPa',1e6],['Bar','bar',1e5],['Millibar','mbar',100],['Atmosphere','atm',101325],['Torr','Torr',101325/760],['mm of Mercury','mmHg',133.322387415],['PSI','psi',6894.757293168])},
+{k:'force',n:'Force',i:'⇥',u:lin(['Newton','N',1],['Kilonewton','kN',1e3],['Dyne','dyn',1e-5],['Pound-force','lbf',4.4482216152605],['Kilogram-force','kgf',9.80665])},
+{k:'freq',n:'Frequency',i:'∿',u:lin(['Hertz','Hz',1],['Kilohertz','kHz',1e3],['Megahertz','MHz',1e6],['Gigahertz','GHz',1e9],['Terahertz','THz',1e12],['RPM','rpm',1/60])},
+{k:'data',n:'Data Storage',i:'▤',note:'Decimal SI prefixes (kB, MB…) use 1000; binary IEC prefixes (KiB, MiB…) use 1024. 1 byte = 8 bits.',u:lin(['Bit','b',1],['Byte','B',8],['Kilobit','kb',1e3],['Megabit','Mb',1e6],['Gigabit','Gb',1e9],['Terabit','Tb',1e12],['Kilobyte','kB',8e3],['Megabyte','MB',8e6],['Gigabyte','GB',8e9],['Terabyte','TB',8e12],['Kibibyte','KiB',8192],['Mebibyte','MiB',8388608],['Gibibyte','GiB',8*2**30],['Tebibyte','TiB',8*2**40])},
+{k:'rate',n:'Data Rate',i:'⇄',note:'Decimal vs binary prefixes: kB/s = 1000 B/s, KiB/s = 1024 B/s. Lowercase b = bits, uppercase B = bytes.',u:lin(['Bit/s','bps',1],['Kilobit/s','kbps',1e3],['Megabit/s','Mbps',1e6],['Gigabit/s','Gbps',1e9],['Byte/s','B/s',8],['Kilobyte/s','kB/s',8e3],['Megabyte/s','MB/s',8e6],['Gigabyte/s','GB/s',8e9],['Kibibyte/s','KiB/s',8192],['Mebibyte/s','MiB/s',8388608])},
+{k:'angle',n:'Angle',i:'∠',u:lin(['Degree','°',PI/180],['Radian','rad',1],['Gradian','gon',PI/200],['Arcminute','′',PI/10800],['Arcsecond','″',PI/648000],['Revolution','rev',2*PI])},
+{k:'fuel',n:'Fuel Economy',i:'⛽',t:'fuel',note:'Reciprocal conversion through L/100 km. US gallon = 3.785411784 L, imperial gallon = 4.54609 L. Zero consumption/economy is undefined.',u:[{n:'Kilometers per Liter',s:'km/L',c:100},{n:'Miles per Gallon (US)',s:'mpg US',c:100*GAL/1.609344},{n:'Miles per Gallon (UK)',s:'mpg UK',c:100*4.54609/1.609344},{n:'Liters per 100 km',s:'L/100km',c:0}]},
+{k:'dens',n:'Density',i:'ρ',u:lin(['Kilogram per m³','kg/m³',1],['Gram per cm³','g/cm³',1000],['Gram per Liter','g/L',1],['Kilogram per Liter','kg/L',1000],['Pound per ft³','lb/ft³',16.01846337396],['Pound per in³','lb/in³',27679.9047102])},
+{k:'num',n:'Number Systems',i:'#',t:'num',note:'BigInt-based integers of any size. Optional 0b / 0o / 0x prefixes and a leading minus sign are accepted.',u:[{n:'Binary',s:'BASE 2',b:2},{n:'Octal',s:'BASE 8',b:8},{n:'Decimal',s:'BASE 10',b:10},{n:'Hexadecimal',s:'BASE 16',b:16}]}
+];
+/* ===== STORAGE & SETTINGS ===== */
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const DEF={p:'auto',sep:true,sci:true,c:'length',rm:false};
+let SET=Object.assign({},DEF,store.get('us.set',{}));
+let HIST=store.get('us.hist',[]),FAVS=store.get('us.fav',[]);
+const S={c:0,a:4,b:5,v:'1'};
+/* ===== CONVERSION ENGINE ===== */
+function parseNum(s){const t=s.replace(/[\s,_]/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t))throw Error('Invalid number');const v=Number(t);if(!isFinite(v))throw Error('Value out of range');return v}
+function parseBig(s,base){let t=s.replace(/[\s_,]/g,'').toLowerCase(),neg=false;if(/^[+-]/.test(t)){neg=t[0]==='-';t=t.slice(1)}
+const m=t.match(/^0([box])./),pb={b:2,o:8,x:16};
+if(m&&!(base===16&&m[1]==='b')){if(pb[m[1]]!==base)throw Error('Prefix 0'+m[1]+' does not match selected base '+base);t=t.slice(2)}
+if(!t)throw Error('Enter at least one digit');const al='0123456789abcdef'.slice(0,base);let n=0n;const B=BigInt(base);
+for(const ch of t){const d=al.indexOf(ch);if(d<0)throw Error('"'+ch.toUpperCase()+'" is not a valid base-'+base+' digit');n=n*B+BigInt(d)}return neg?-n:n}
+function calc(){const c=CATS[S.c],A=c.u[S.a],B=c.u[S.b],raw=S.v.trim();if(!raw)return{empty:1};
+try{if(c.t==='num'){const n=parseBig(raw,A.b),o=(n<0n?'-':'')+(n<0n?-n:n).toString(B.b).toUpperCase();return{text:o,raw:o,v:raw}}
+const v=parseNum(raw);let r;
+if(c.t==='temp'){const k=A.to(v);if(k<-1e-9)throw Error('Below absolute zero (0 K)');r=B.from(Math.max(k,0))}
+else if(c.t==='fuel'){if(v<0)throw Error('Cannot be negative');let base;if(A.c){if(v===0)throw Error('Undefined: zero fuel economy');base=A.c/v}else base=v;
+if(B.c){if(base===0)throw Error('Undefined: zero consumption');r=B.c/base}else r=base}
+else r=v*A.f/B.f;
+if(!isFinite(r))throw Error('Result out of range');r=+r.toPrecision(15);return{text:fmt(r),raw:String(r),v,r}}
+catch(e){return{err:e.message}}}
+/* ===== FORMATTING ===== */
+function fmt(x){if(x===0)return '0';const a=Math.abs(x),auto=SET.p==='auto';
+if(SET.sci&&(a>=1e15||a<1e-6))return x.toExponential(auto?9:+SET.p).replace(/\.?0+e/,'e');
+return new Intl.NumberFormat('en-US',{maximumFractionDigits:auto?20:+SET.p,useGrouping:SET.sep}).format(x)}
+/* ===== SELECTOR ===== */
+function Selector(el,onChange){const H=44,mid=88;let els=[],n=0,idx=0,pos=0,raf=0,acc=0;
+const rm=()=>SET.rm||matchMedia('(prefers-reduced-motion:reduce)').matches;
+function render(){const cur=Math.round(pos);els.forEach((e,i)=>{const o=i-pos,ao=Math.abs(o);e.style.transform='translateY('+(mid+o*H)+'px) scale('+(1-Math.min(ao,3)*.07)+')';e.style.opacity=ao>2.4?0:Math.max(.15,1-ao*.4);e.classList.toggle('on',i===cur)})}
+function anim(){cancelAnimationFrame(raf);if(rm()){pos=idx;render();return}const t=()=>{const d=idx-pos;if(Math.abs(d)<.003){pos=idx;render();return}pos+=d*.25;render();raf=requestAnimationFrame(t)};raf=requestAnimationFrame(t)}
+function go(i,silent){i=Math.max(0,Math.min(n-1,i));const ch=i!==idx;idx=i;anim();if(ch&&!silent)onChange(idx)}
+function set(list,i){els.forEach(e=>e.remove());els=list.map(u=>{const d=document.createElement('div');d.className='it';d.setAttribute('role','option');d.innerHTML='<b></b><i></i>';d.firstChild.textContent=u.n;d.lastChild.textContent=u.s;el.appendChild(d);return d});n=list.length;idx=Math.min(i,n-1);pos=idx;render()}
+let sy=0,sp=0,drag=false,moved=false;
+el.addEventListener('pointerdown',e=>{drag=true;moved=false;sy=e.clientY;sp=pos;cancelAnimationFrame(raf);el.setPointerCapture(e.pointerId);el.focus({preventScroll:true})});
+el.addEventListener('pointermove',e=>{if(!drag)return;const dy=e.clientY-sy;if(Math.abs(dy)>4)moved=true;if(!moved)return;pos=Math.max(0,Math.min(n-1,sp-dy/H));render();const r=Math.round(pos);if(r!==idx){idx=r;onChange(idx)}});
+const up=e=>{if(!drag)return;drag=false;if(!moved){const rect=el.getBoundingClientRect();go(Math.round(pos+(e.clientY-rect.top-110)/H))}else{idx=Math.round(pos);anim()}};
+el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+el.addEventListener('wheel',e=>{e.preventDefault();acc+=e.deltaY;if(Math.abs(acc)>40){go(idx+(acc>0?1:-1));acc=0}},{passive:false});
+el.addEventListener('keydown',e=>{const k=e.key;if(k==='ArrowUp'||k==='ArrowDown'){e.preventDefault();go(idx+(k==='ArrowDown'?1:-1))}else if(k==='Home'){e.preventDefault();go(0)}else if(k==='End'){e.preventDefault();go(n-1)}});
+return{set,go,get idx(){return idx}}}
+/* ===== UI ===== */
+const sel1=Selector($('#s1'),i=>{S.a=i;update()}),sel2=Selector($('#s2'),i=>{S.b=i;update()});
+let lastOut=null,hTimer=0;
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function update(){const c=CATS[S.c],A=c.u[S.a],B=c.u[S.b],r=calc(),out=$('#out');
+$('#un1').innerHTML=esc(A.n)+' <i>'+esc(A.s)+'</i>';$('#un2').innerHTML=esc(B.n)+' <i>'+esc(B.s)+'</i>';
+out.classList.toggle('err',!!(r.err));
+let txt=r.err?r.err.toUpperCase():r.empty?'—':r.text;out.textContent=txt;
+if(txt!==lastOut){out.classList.remove('hl');void out.offsetWidth;out.classList.add('hl')}lastOut=txt;
+out.style.fontSize=!r.err&&txt.length>14?(txt.length>26?'18px':'24px'):'';
+$('#sm1').innerHTML=r.empty||r.err?'—':esc(S.v.trim())+'<br>'+esc(A.n.toUpperCase());
+$('#sm2').innerHTML=r.empty||r.err?'—':esc(r.text)+'<br>'+esc(B.n.toUpperCase());
+let f='',factor='';
+if(c.t==='temp')f='via Kelvin (affine)';else if(c.t==='fuel')f='reciprocal via L/100 km';else if(c.t==='num')f='BigInt, base '+A.b+' → base '+B.b;else{factor=fmt(+(A.f/B.f).toPrecision(12));f='× '+factor}
+$('#sm3').textContent=f;
+$('#eq').textContent=r.empty||r.err?'':(c.t==='temp'||c.t==='fuel'||c.t==='num'?S.v.trim()+' '+A.s+' → '+r.text+' '+B.s:S.v.trim()+' '+A.s+' × '+factor+' = '+r.text+' '+B.s);
+let info='<p>1 '+esc(A.s)+' = '+(c.u[0].f?fmt(+(A.f/B.f).toPrecision(12))+' '+esc(B.s):'see formula')+'</p><p>'+esc(A.n)+' ('+esc(A.s)+') → '+esc(B.n)+' ('+esc(B.s)+')</p>';
+if(c.k==='temp')info='<p>°F = °C × 9/5 + 32 · K = °C + 273.15 · °R = K × 9/5. Values below 0 K are rejected.</p>';
+if(c.note)info+='<p>'+esc(c.note)+'</p>';if(c.k==='mass')info+='<p>Mass terms are used; weight on Earth uses the force units.</p>';
+$('#info').innerHTML=info;
+$('#fav').textContent=isFav()>=0?'★':'☆';$('#fav').style.color=isFav()>=0?'var(--ac)':'';
+clearTimeout(hTimer);if(r.text)hTimer=setTimeout(()=>pushHist(c,A,B,r),1200)}
+function pushHist(c,A,B,r){const key=[c.k,A.n,B.n,S.v.trim()].join('|');if(HIST[0]&&HIST[0].key===key)return;HIST.unshift({key,c:c.k,a:A.n,b:B.n,v:S.v.trim(),r:r.text,as:A.s,bs:B.s,t:Date.now()});HIST=HIST.slice(0,20);store.set('us.hist',HIST);renderHist()}
+function ago(t){const s=(Date.now()-t)/1000;return s<60?'now':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':Math.floor(s/86400)+'d ago'}
+function restore(k,a,b,v){const ci=CATS.findIndex(c=>c.k===k);if(ci<0)return;const c=CATS[ci],ai=c.u.findIndex(u=>u.n===a),bi=c.u.findIndex(u=>u.n===b);if(ai<0||bi<0)return;setCat(ci,ai,bi);if(v!=null)S.v=$('#inp').value=v;update()}
+function renderHist(){const h=$('#hist');h.innerHTML='';if(!HIST.length){h.innerHTML='<div class="empty">No conversions yet.</div>';return}
+HIST.forEach(x=>{const b=document.createElement('button');b.className='h';const c=CATS.find(c=>c.k===x.c);b.innerHTML='<span>'+esc(x.v)+' '+esc(x.as)+' → '+esc(x.r)+' '+esc(x.bs)+'<br><small style="color:var(--mu)">'+esc(c?c.n:'')+'</small></span><span>'+ago(x.t)+'</span>';b.onclick=()=>restore(x.c,x.a,x.b,x.v);h.appendChild(b)})}
+function isFav(){const c=CATS[S.c];return FAVS.findIndex(f=>f.c===c.k&&f.a===c.u[S.a].n&&f.b===c.u[S.b].n)}
+function renderFavs(){const h=$('#favs');h.innerHTML='';if(!FAVS.length){h.innerHTML='<div class="empty">Tap ☆ to save a conversion.</div>';return}
+const w=document.createElement('div');w.className='chips';FAVS.forEach(f=>{const c=CATS.find(c=>c.k===f.c);if(!c)return;const b=document.createElement('button');const sa=c.u.find(u=>u.n===f.a),sb=c.u.find(u=>u.n===f.b);b.textContent=(sa?sa.s:'?')+' → '+(sb?sb.s:'?');b.title=c.n;b.onclick=()=>restore(f.c,f.a,f.b);w.appendChild(b)});h.appendChild(w)}
+function renderPresets(){const c=CATS[S.c],p=$('#pre');p.innerHTML='';let vals=c.k==='temp'?[0,20,37,100]:[1,10,100,1000];
+vals.forEach(v=>{const b=document.createElement('button');const A=c.u[S.a];let s=c.t==='num'?BigInt(v===0?0:[45,255,1024,4096][vals.indexOf(v)]).toString(A.b).toUpperCase():String(v);b.textContent=s+' '+(c.t==='num'?'':A.s);b.onclick=()=>{S.v=$('#inp').value=s;update()};p.appendChild(b)})}
+function setCat(ci,a,b){const pn=$('#panels');S.c=ci;const c=CATS[ci];S.a=a!=null?a:0;S.b=b!=null?b:Math.min(1,c.u.length-1);
+const dflt={length:[4,9],temp:[0,1],mass:[3,6],vol:[10,1],speed:[1,2],num:[2,3],fuel:[1,3]}[c.k];if(a==null&&dflt){S.a=dflt[0];S.b=dflt[1]}else if(a==null){S.a=Math.min(4,c.u.length-1);S.b=Math.min(5,c.u.length-1);if(S.a===S.b)S.b=0}
+if(c.t==='num'&&a==null){S.v='101101'}else if(a==null&&CATS.find(x=>x.k===c.k).t!=='num'&&/[a-z]/i.test(S.v)){S.v='1'}
+$('#inp').value=S.v;pn.classList.add('sw');setTimeout(()=>{sel1.set(c.u,S.a);sel2.set(c.u,S.b);pn.classList.remove('sw')},SET.rm?0:120);
+document.querySelectorAll('#cats button').forEach((b,i)=>{b.classList.toggle('on',i===ci);b.setAttribute('aria-pressed',i===ci);if(i===ci)b.scrollIntoView({block:'nearest',inline:'center'})});
+$('#sid').textContent='ID-'+String(ci+1).padStart(2,'0')+'A';$('#rid').textContent='ID-'+String(ci+1).padStart(2,'0')+'B';
+$('#inp').inputMode=c.t==='num'?'text':'decimal';renderPresets();update()}
+function swap(){const r=calc();const t=S.a;S.a=S.b;S.b=t;const c=CATS[S.c];if(r.raw!=null){S.v=r.raw;$('#inp').value=r.raw}
+sel1.go(S.a,true);sel2.go(S.b,true);const b=$('#swap');b.classList.toggle('spin');renderPresets();update()}
+async function copy(){const r=calc();if(r.raw==null)return;try{await navigator.clipboard.writeText(r.raw)}catch(e){const t=document.createElement('textarea');t.value=r.raw;document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(_){}t.remove()}
+const b=$('#copy');b.textContent='✓';b.style.color='var(--cy)';setTimeout(()=>{b.textContent='⧉';b.style.color=''},1200)}
+/* ===== SETTINGS ===== */
+function applySet(){document.documentElement.classList.toggle('rm',!!SET.rm);$('#o-p').value=SET.p;$('#o-sep').checked=SET.sep;$('#o-sci').checked=SET.sci;$('#o-rm').checked=SET.rm;$('#o-c').value=SET.c}
+function saveSet(){store.set('us.set',SET);applySet();update()}
+/* ===== EVENTS & INIT ===== */
+CATS.forEach((c,i)=>{const b=document.createElement('button');b.innerHTML='<b>'+c.i+'</b>'+c.n;b.onclick=()=>setCat(i);$('#cats').appendChild(b);const o=document.createElement('option');o.value=c.k;o.textContent=c.n;$('#o-c').appendChild(o)});
+$('#inp').addEventListener('input',e=>{S.v=e.target.value;update()});
+$('#inp').addEventListener('keydown',e=>{if(e.key==='Escape'){S.v=e.target.value='';update()}});
+$('#clr').onclick=()=>{S.v=$('#inp').value='';update();$('#inp').focus()};
+$('#swap').onclick=swap;$('#copy').onclick=copy;
+$('#fav').onclick=()=>{const c=CATS[S.c],i=isFav();if(i>=0)FAVS.splice(i,1);else FAVS.push({c:c.k,a:c.u[S.a].n,b:c.u[S.b].n});store.set('us.fav',FAVS);renderFavs();update()};
+$('#setb').onclick=()=>{applySet();$('#dlg').showModal()};$('#o-x').onclick=()=>$('#dlg').close();
+$('#o-p').onchange=e=>{SET.p=e.target.value;saveSet()};$('#o-sep').onchange=e=>{SET.sep=e.target.checked;saveSet()};$('#o-sci').onchange=e=>{SET.sci=e.target.checked;saveSet()};$('#o-rm').onchange=e=>{SET.rm=e.target.checked;saveSet()};$('#o-c').onchange=e=>{SET.c=e.target.value;saveSet()};
+$('#o-h').onclick=()=>{HIST=[];store.del('us.hist');renderHist()};
+$('#o-r').onclick=()=>{SET=Object.assign({},DEF);HIST=[];FAVS=[];['us.set','us.hist','us.fav'].forEach(store.del);applySet();renderHist();renderFavs();update()};
+document.addEventListener('keydown',e=>{const m=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+if(m&&k==='k'){e.preventDefault();$('#inp').focus();$('#inp').select()}
+else if(m&&e.shiftKey&&k==='c'){e.preventDefault();copy()}else if(m&&e.shiftKey&&k==='s'){e.preventDefault();swap()}});
+applySet();renderHist();renderFavs();
+setCat(Math.max(0,CATS.findIndex(c=>c.k===SET.c)));
+</script></body></html>
