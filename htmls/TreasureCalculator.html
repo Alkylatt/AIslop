@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Treasure dig probability calculator</title>
+<meta name="claude:search" content="A Monte Carlo calculator for a 9×5 treasure digging grid. Mark dug squares and found treasures to see a probability heatmap of where the remaining treasures are. Dark brutalist style.">
+<style>
+:root{color-scheme:dark;--bg:#111417;--pan:#191e23;--line:#48525b;--ink:#eef3f5;--dim:#9aa7af;--cy:#00e0ff;--a:#ffb000;--b:#ff4f93;--c:#a8e63a;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;-webkit-user-select:none;user-select:none}
+main{max-width:1000px;margin:auto;padding:12px}
+h1{font:900 clamp(24px,5vw,46px)/1 "Arial Narrow",Impact,sans-serif;text-transform:uppercase;margin:8px 0 14px;border-bottom:6px solid var(--cy);padding-bottom:8px}
+h2{font-size:15px;text-transform:uppercase;margin:0 0 8px}
+section{background:var(--pan);border:2px solid var(--line);padding:10px;margin-bottom:12px}
+button,input{font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:0;padding:6px 10px}
+button{cursor:pointer;text-transform:uppercase;font-weight:700}
+button:hover{border-color:var(--ink)}button:active{transform:translateY(2px)}
+button:disabled{opacity:.35;cursor:default}
+button.on{background:var(--cy);border-color:var(--cy);color:#000}
+:focus-visible{outline:3px solid #fff;outline-offset:1px}
+input{-webkit-user-select:text;user-select:text;width:100%}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+#board,.mini{display:grid;grid-template-columns:repeat(9,1fr);touch-action:none}
+#board{gap:3px;margin:8px 0}
+#board button{position:relative;aspect-ratio:1;min-width:0;padding:0;font-size:clamp(9px,2.1vw,19px);letter-spacing:-.04em;line-height:1.1;text-transform:none}
+#ghost{z-index:2;position:absolute;inset:0;pointer-events:none;display:none;border:3px solid color-mix(in srgb,var(--g) 70%,transparent);background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--g) 20%,transparent) 0 5px,transparent 5px 10px)}
+#old{position:absolute;inset:0;z-index:1;pointer-events:none;display:none;place-items:center;background:repeating-linear-gradient(-45deg,transparent 0 35px,#00000035 35px 65px)}
+#old b{color:#fff;opacity:.33;font-size:clamp(20px,5vw,36px);text-transform:uppercase}
+.z{font-style:normal;opacity:.35}
+.seg{display:inline-flex;width:96px;height:40px;flex:none}.seg button{width:48px;height:40px;padding:0;display:grid;place-items:center}
+dialog{background:var(--pan);color:var(--ink);border:3px solid var(--cy);max-width:90vw}dialog::backdrop{background:#000c}
+#board button:active{transform:none}
+#board small{display:block;font-size:.55em}
+#board .empty{color:var(--dim);font-size:clamp(8px,1.6vw,14px);background:#000}
+#board .zero{background:repeating-linear-gradient(45deg,#000 0 4px,#252b30 4px 6px)!important;color:var(--dim)}
+#board .sure{border:4px solid #fff;box-shadow:0 0 12px var(--cy)}
+#board .best{outline:3px dashed #fff;outline-offset:-7px}
+#board .pre{filter:brightness(1.8);border-color:#fff}
+.legend{height:12px;background:linear-gradient(90deg,#1c2a31,#00e0ff);border:1px solid var(--line)}
+.ends{display:flex;justify-content:space-between;color:var(--dim);font-size:12px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.three section{border-top:8px solid var(--t)}
+.mini{gap:2px;cursor:crosshair}
+.mini i{aspect-ratio:1;border:1px solid var(--line)}
+.mini i.on{background:var(--t);border-color:var(--t)}
+label{flex:1;font-size:12px;color:var(--dim)}
+.qty{display:flex}.qty input{font-size:34px;font-weight:900;text-align:center;touch-action:none;cursor:ns-resize;border-color:var(--t)}
+.qty input.drag{background:var(--t);color:#000}
+progress{width:100%;height:14px;accent-color:var(--cy)}
+#msg{--k:var(--cy);display:flex;align-items:center;gap:12px;margin:10px 4px 10px 0;padding-right:12px;min-height:46px;background:#000;border:2px solid var(--k);box-shadow:4px 4px 0 var(--k);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+#msg.err{--k:var(--b)}#msg:empty{display:none}
+#msg::before{content:"";flex:none;width:16px;align-self:stretch;background:repeating-linear-gradient(-45deg,var(--k) 0 5px,#000 5px 10px)}
+#shows{border:2px solid var(--line);padding:10px}
+[hidden]{display:none!important}.sw{display:flex}input:disabled{opacity:.35}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}
+dl div{border-left:4px solid var(--cy);padding-left:8px}dt{color:var(--dim);font-size:12px}dd{margin:0;font-size:22px;font-weight:900}
+p{color:var(--dim);font-size:12px}
+@media(max-width:700px){.three{grid-template-columns:1fr;gap:0}dl{grid-template-columns:1fr 1fr}main{padding:6px}section{padding:6px}}
+button,input{height:40px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;vertical-align:middle}
+#board{position:relative}#board button{height:auto;display:block;white-space:normal}
+.row{align-items:flex-end}#shows{align-items:center}
+label input{display:block}
+#thl{flex:none;display:flex;align-items:center;gap:6px;height:40px}#thl input{width:76px}
+.qty input,.qty button{height:60px}.qty button{flex:0 0 44px}
+#tools{flex-wrap:nowrap}#tools button{flex:1 1 auto;min-width:0}
+.short{display:none}
+@media(max-width:860px){.long{display:none}.short{display:inline}#tools{flex-wrap:nowrap;gap:4px}#tools button{flex:1;min-width:0;padding:0;font-size:12px}}
+dl div{min-width:0}dd{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.by{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:13px;font-weight:700}.by span{white-space:nowrap}
+.three small{display:block;padding:10px 2px 2px}.three small b{color:var(--cy);font-size:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>Treasure dig calculator</h1>
+<section>
+<div class="row" id="tools"></div>
+<div class="row" id="shows"><span>Odds for</span></div>
+<div id="board"></div>
+<div class="legend"></div>
+<div class="ends"><span>0% (hatched)</span><span>50%</span><span>100% (white border)</span></div>
+<div id="msg" role="status"></div>
+<progress id="bar" max="1" value="0"></progress>
+<div id="counts">Ready.</div>
+<div class="row">
+<button id="go" class="on">Calculate</button><button id="stop" disabled>Cancel</button>
+<span class="seg" role="group" aria-label="Display mode"><button id="vp" aria-label="Percentages" title="Percentages"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 3L4 19"/><circle cx="6" cy="6" r="3"/><circle cx="16" cy="16" r="3"/></svg></button><button id="vh" aria-label="Heatmap only" title="Heatmap only"><svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor"><path d="M1 1h6v6H1zM15 8h6v6h-6z" opacity=".9"/><path d="M8 1h6v6H8zM1 15h6v6H1z" opacity=".35"/><path d="M15 1h6v6h-6zM8 8h6v6H8z" opacity=".65"/><path d="M1 8h6v6H1zM15 15h6v6h-6z" opacity=".2"/><path d="M8 15h6v6H8z"/></svg></button></span>
+<span id="thl"><span class="sw" role="group" aria-label="Percentage filter"><button id="ta">All</button><button id="tb">Show above</button></span><input id="th" type="number" min="0" max="100" value="50" aria-label="Threshold percent">%</span><button id="revert" hidden>Revert changes</button><button id="clear">Reset board</button><button id="all">Reset all</button>
+</div>
+<div class="row">
+<label>Valid samples<input id="samples" type="number" min="100" max="1000000" value="20000"></label>
+<label>Random seed (blank = random)<input id="seed" type="number" min="0" value="12345"></label>
+</div>
+</section>
+<div class="three" id="panels"></div>
+<section><h2>Statistics</h2><dl id="stats"></dl></section>
+<section><h2>How to use it and how accurate it is</h2>
+<p>Pick a tool. Dug empty: tap or drag over squares (tap again to undo). Treasure A, B or C: drag the whole rectangle, or tap its top-left square (Rotate changes orientation). Tap a marked treasure with its own tool to remove it. Erase removes anything. Quantity includes treasures you have already marked. Drag a quantity up or down to change it.</p>
+<p>Sampling: every remaining treasure gets a random legal position, and any board with an overlap is thrown away whole. This draws uniformly from all valid arrangements, so the only error is random noise (about ±0.4 points at 20,000 samples). Repeated boards are kept on purpose, since removing them would bias results. On very crowded boards it switches to weighted sequential sampling, which is noisier and can miss rare arrangements. A displayed 0% or 100% means no sample said otherwise. The model assumes every valid arrangement is equally likely; the real game may place treasures differently.</p>
+</section>
+<dialog id="dlg"><div id="q"></div><div class="row"><button id="no" autofocus>Cancel</button><button id="yes" class="on">Reset</button></div></dialog>
+</main>
+<script>
+/* MONTE CARLO ENGINE. Self-contained so it can be copied into a Web Worker.
+   Uniform mode: each piece independently picks one of its legal placements; any overlap rejects the
+   whole board. Every labelled arrangement is equally likely, and identical pieces give each real
+   arrangement the same number of labellings, so the result is uniform.
+   Weighted mode (acceptance under 0.05%): shuffle piece order, pick only among placements that still
+   fit, weight the board by the product of the choice counts (sequential importance sampling).
+   Limitation: weights can vary widely, so effective sample size is reported. */
+function* simulate(cfg){
+  let s=cfg.seed>>>0;
+  const rnd=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296};
+  const bl=new Set(cfg.blocked), pieces=[], place=cfg.types.map((ty,t)=>{
+    const out=[], shapes=ty.w===ty.h?[[ty.w,ty.h]]:[[ty.w,ty.h],[ty.h,ty.w]];
+    for(const[w,h]of shapes)for(let y=0;y+h<=5;y++)for(let x=0;x+w<=9;x++){
+      let lo=0,hi=0,ok=true;const cs=[];
+      for(let r=y;r<y+h;r++)for(let c=x;c<x+w;c++){const i=r*9+c;cs.push(i);if(bl.has(i))ok=false;else if(i<32)lo|=1<<i;else hi|=1<<(i-32)}
+      if(ok)out.push([lo,hi,cs]);
+    }
+    for(let k=0;k<ty.n;k++)pieces.push(t);
+    return out;
+  });
+  const area=pieces.reduce((a,t)=>a+cfg.types[t].w*cfg.types[t].h,0);
+  if(area>45-bl.size){yield{type:'error',text:`Remaining treasures need ${area} squares but only ${45-bl.size} are open.`};return}
+  pieces.sort((a,b)=>place[a].length-place[b].length||a-b); // most constrained first
+  // Feasibility search; identical pieces use increasing placement indexes.
+  let nodes=0;
+  const fits=(i,lo,hi,from)=>{
+    if(i===pieces.length)return true;
+    if(++nodes>1e6)throw 0;
+    const t=pieces[i],P=place[t];
+    for(let j=i&&pieces[i-1]===t?from:0;j<P.length;j++)
+      if(!(P[j][0]&lo|P[j][1]&hi)&&fits(i+1,lo|P[j][0],hi|P[j][1],j+1))return true;
+    return false;
+  };
+  try{if(!fits(0,0,0,0)){yield{type:'error',text:'No valid arrangement exists. Check the empty squares, marked treasures and quantities.'};return}}catch(e){}
+  let mode=0,ok=0,tries=0,failed=0,sum=0,sq=0,max=5e7,hits=new Array(45).fill(0);
+  const order=pieces.slice(), buf=[], picked=[], per=cfg.types.map(()=>new Array(45).fill(0));
+  while(ok<cfg.samples&&tries<max){
+    tries++;
+    let lo=0,hi=0,w=1,good=true;
+    if(mode)for(let i=order.length-1;i>0;i--){const j=rnd()*(i+1)|0,v=order[i];order[i]=order[j];order[j]=v}
+    for(let n=0;n<order.length;n++){
+      const P=place[order[n]];let p;
+      if(mode){
+        let k=0;for(let j=0;j<P.length;j++)if(!(P[j][0]&lo|P[j][1]&hi))buf[k++]=P[j];
+        if(!k){good=false;break}
+        w*=k;p=buf[rnd()*k|0];
+      }else{
+        p=P[rnd()*P.length|0];
+        if(p[0]&lo|p[1]&hi){good=false;break}
+      }
+      picked[n]=p;lo|=p[0];hi|=p[1];
+    }
+    if(good){ok++;sum+=w;sq+=w*w;for(let n=0;n<order.length;n++)for(const i of picked[n][2]){hits[i]+=w;per[order[n]][i]+=w}}
+    else failed++;
+    if(!mode&&tries===4e5&&ok<200&&ok<cfg.samples){mode=1;ok=sum=sq=0;hits.fill(0);per.forEach(a=>a.fill(0));max=tries+cfg.samples*50+1e6}
+    if(tries%(mode?5000:50000)===0)yield{type:'progress',ok,failed};
+  }
+  if(!ok){yield{type:'error',text:`No complete board found in ${tries.toLocaleString()} attempts. The layout may be impossible or extremely tight.`};return}
+  yield{type:'done',ok,failed,mode,ess:sum*sum/sq,p:hits.map(h=>h/sum),per:per.map(a=>a.map(h=>h/sum))};
+}
+
+/* BOARD STATE */
+const $=id=>document.getElementById(id), NAMES=['A','B','C'], COL=['#ffb000','#ff4f93','#a8e63a'];
+const defaults=()=>[{w:3,h:1,n:3},{w:2,h:2,n:2},{w:3,h:3,n:1}];
+let types=defaults(), empty=new Set(), known=[], tool='empty', rot=false, heat=false, result=null, job=null, show='all', hover=null, useTh=true;
+const key=()=>JSON.stringify([types,[...empty].sort(),known.map(k=>[k.t,k.x,k.y,k.w,k.h].join()).sort()]);
+const int=(v,a,b,d)=>{v=Math.round(Number(v));return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d};
+const rectCells=r=>{const o=[];for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)o.push(y*9+x);return o};
+const knownAt=i=>known.find(k=>rectCells(k).includes(i));
+const say=(t,err)=>{$('msg').textContent=t;$('msg').className=err?'err':''};
+
+/* PLACEMENT VALIDATION */
+function validate(){
+  const used=new Set();
+  for(const k of known){
+    const t=types[k.t];
+    if(!(k.w===t.w&&k.h===t.h||k.w===t.h&&k.h===t.w))return `A marked treasure ${NAMES[k.t]} is ${k.w}×${k.h}, which no longer matches its type. Erase it or restore the size.`;
+    for(const i of rectCells(k)){
+      if(used.has(i))return 'Marked treasures overlap.';
+      if(empty.has(i))return 'A marked treasure covers an empty square.';
+      used.add(i);
+    }
+  }
+  const over=types.findIndex((t,i)=>known.filter(k=>k.t===i).length>t.n);
+  return over<0?'':`More ${NAMES[over]} treasures are marked than its quantity allows.`;
+}
+const hidden=()=>types.map((t,i)=>({w:t.w,h:t.h,n:Math.max(0,t.n-known.filter(k=>k.t===i).length)}));
+
+/* SIMULATION CONTROL */
+function stop(){if(job){job.stop();job=null}$('go').disabled=false;$('stop').disabled=true}
+function changed(){stop();$('bar').value=0;$('counts').textContent='Ready.';render();const bad=validate();say(bad||(result&&result.key!==key()?'Setup changed. Results are out of date, so calculate again.':''),!!bad)}
+function calculate(){
+  stop();
+  const bad=validate();if(bad)return say(bad,true);
+  const samples=int($('samples').value,100,1e6,20000);$('samples').value=samples;
+  const raw=$('seed').value, seed=raw===''?Math.random()*2**32>>>0:int(raw,0,4294967295,12345);
+  const cfg={types:hidden(),blocked:[...empty,...known.flatMap(rectCells)],samples,seed};
+  const sig=key(), blocked=new Set(cfg.blocked), snap=JSON.stringify({types,e:[...empty],known});
+  $('go').disabled=true;$('stop').disabled=false;say('Calculating…');
+  const receive=m=>{
+    if(m.type==='error'){stop();$('bar').value=0;return say(m.text,true)}
+    $('bar').value=m.ok/samples;
+    $('counts').textContent=`Valid ${m.ok.toLocaleString()} / Failed ${m.failed.toLocaleString()} / Seed ${seed}`;
+    if(m.type==='done'){
+      stop();result={...m,key:sig,blocked,snap};render();
+      say((m.ok<samples?'Stopped at the attempt limit (partial result). ':'Complete. ')+(m.mode?`Weighted mode, effective samples about ${Math.round(m.ess).toLocaleString()}.`:'Uniform sampling.'));
+    }
+  };
+  const local=()=>{ // fallback if workers are blocked
+    const g=simulate(cfg);let id;
+    const step=()=>{const r=g.next();if(r.done)return;id=setTimeout(step,0);receive(r.value)};
+    id=setTimeout(step,0);job={stop:()=>clearTimeout(id)};
+  };
+  try{
+    const url=URL.createObjectURL(new Blob([simulate.toString()+';onmessage=e=>{for(const m of simulate(e.data))postMessage(m)}'],{type:'text/javascript'}));
+    const w=new Worker(url);
+    job={stop:()=>{w.terminate();URL.revokeObjectURL(url)}};
+    w.onmessage=e=>receive(e.data);
+    w.onerror=e=>{e.preventDefault();stop();$('go').disabled=true;$('stop').disabled=false;local()};
+    w.postMessage(cfg);
+  }catch(e){local()}
+}
+
+/* RENDERING */
+const cells=[], panels=[];
+function pointerRect(grid,list,move,end){ // shared mouse/touch rectangle drag
+  let a=null,b=null;
+  const rect=()=>({x:Math.min(a%9,b%9),y:Math.min(a/9|0,b/9|0),w:Math.abs(a%9-b%9)+1,h:Math.abs((a/9|0)-(b/9|0))+1});
+  grid.onpointerdown=e=>{const i=list.indexOf(e.target.closest(list[0].tagName));if(i<0||e.button)return;e.preventDefault();a=b=i;grid.setPointerCapture(e.pointerId);move(rect())};
+  grid.onpointermove=e=>{if(a===null)return;const el=document.elementFromPoint(e.clientX,e.clientY),i=list.indexOf(el&&el.closest(list[0].tagName));if(i>=0){b=i;move(rect())}};
+  grid.onpointerup=()=>{if(a===null)return;const r=rect();a=null;end(r,r.w*r.h===1)};
+  grid.onpointercancel=()=>{a=null;render()};
+}
+function commit(r,single){
+  const cs=rectCells(r), i=cs[0];
+  if(tool==='erase'){known=known.filter(k=>!rectCells(k).some(c=>cs.includes(c)));cs.forEach(c=>empty.delete(c))}
+  else if(tool==='empty'){
+    const add=!empty.has(i);
+    if(add)known=known.filter(k=>!rectCells(k).some(c=>cs.includes(c)));
+    cs.forEach(c=>add?empty.add(c):empty.delete(c));
+  }else{
+    const t=tool, T=types[t], old=knownAt(i);
+    if(single&&old&&old.t===t)known=known.filter(k=>k!==old);
+    else{
+      if(single)r={x:r.x,y:r.y,w:rot?T.h:T.w,h:rot?T.w:T.h};
+      if(!(r.w===T.w&&r.h===T.h||r.w===T.h&&r.h===T.w))return fail(`Treasure ${NAMES[t]} is ${T.w}×${T.h}. Drag that shape or its rotation.`);
+      if(r.x+r.w>9||r.y+r.h>5)return fail('That shape would extend past the board. Pick another square or rotate.');
+      if(rectCells(r).some(c=>knownAt(c)))return fail('That area overlaps another marked treasure.');
+      if(known.filter(k=>k.t===t).length>=T.n)return fail(`All ${T.n} of treasure ${NAMES[t]} are already marked. Raise the quantity first.`);
+      known.push({t,...r});rectCells(r).forEach(c=>empty.delete(c));
+    }
+  }
+  changed();
+}
+const fail=t=>{render();say(t,true)};
+function render(){
+  const P=result&&(show==='all'?result.p:result.per[show]), stale=result&&result.key!==key(), open=cells.map((_,i)=>i).filter(i=>!empty.has(i)&&!knownAt(i));
+  const seen=P?open.filter(i=>!result.blocked.has(i)):[], rgb=show==='all'?[0,224,255]:[[255,176,0],[255,79,147],[168,230,58]][show];
+  const best=P&&seen.reduce((a,i)=>a<0||P[i]>P[a]?i:a,-1);
+  const low=P&&seen.reduce((a,i)=>P[i]>0&&(a<0||P[i]<P[a])?i:a,-1);
+  const pct=p=>(p===0?0:p===1?100:Math.min(99.9,Math.max(.1,p*100))).toFixed(1).padStart(4,'0')+'%';
+  const th=Math.min(100,Math.max(0,Number($('th').value)||0));$('thl').style.visibility=heat?'hidden':'visible';
+  $('th').disabled=!useTh;[['ta',!useTh],['tb',useTh]].forEach(([id,on])=>{$(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',on)});
+  cells.forEach((el,i)=>{
+    const k=knownAt(i);el.className='';el.style.cssText='';let html='';
+    if(k){el.style.background=el.style.borderColor=COL[k.t];el.style.color='#000';html=`<b>${NAMES[k.t]}</b><small>${k.w}×${k.h}</small>`}
+    else if(empty.has(i)){el.className='empty';html='EMPTY'}
+    else if(P&&!result.blocked.has(i)){
+      const p=P[i], mix=(a,b)=>Math.round(a+(b-a)*p);
+      el.style.background=`rgb(${mix(28,rgb[0])},${mix(42,rgb[1])},${mix(49,rgb[2])})`;el.style.color=p>.45?'#000':'#eef3f5';
+      if(p===0)el.className='zero';if(p===1)el.className='sure';
+      if(i===best&&p>0)el.classList.add('best');
+      html=heat||useTh&&!(p*100>th)?'':`<b>${pct(p).replace(/^0/,'<i class="z">0</i>')}</b>`;
+    }
+    el.innerHTML=html;
+    el.setAttribute('aria-label',`${label(i)}: ${k?'treasure '+NAMES[k.t]:empty.has(i)?'empty':P&&!result.blocked.has(i)?pct(P[i])+(stale?' (out of date)':''):'unknown'}`);
+    el.title=el.getAttribute('aria-label');
+  });
+  const H=hidden(), area=H.reduce((a,t)=>a+t.w*t.h*t.n,0), at=i=>i>=0&&P?`${label(i)} ${pct(P[i])}`:'–';
+  const by=f=>`<span class="by">${H.map((t,i)=>`<span style="color:${COL[i]}">${NAMES[i]} ${f(t)}</span>`).join('')}</span>`;
+  const avg=a=>open.length?Math.min(100,a/open.length*100).toFixed(1)+'%':'–';
+  $('stats').innerHTML=[['Hidden treasure squares',area+by(t=>t.w*t.h*t.n)],['Hidden treasures',H.reduce((a,t)=>a+t.n,0)+by(t=>t.n)],['Average chance per unknown square',avg(area)+by(t=>avg(t.w*t.h*t.n))],['Valid boards sampled',P?result.ok.toLocaleString():'–'],['Highest (first if tied)'+(stale?', outdated':''),at(best)],['Lowest above zero'+(stale?', outdated':''),at(low)]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  const sel=types[tool], rb=$('tools').children[5];rb.disabled=!sel||sel.w===sel.h;
+  [...$('tools').children].forEach(b=>b.classList.toggle('on',b.dataset.tool===String(tool)||b.dataset.tool==='rot'&&rot&&!rb.disabled));
+  [...$('shows').querySelectorAll('button')].forEach(b=>b.classList.toggle('on',b.dataset.show===String(show)));
+  [['vp',!heat],['vh',heat]].forEach(([id,on])=>{$(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',on)});
+  document.querySelector('.legend').style.background=`linear-gradient(90deg,#1c2a31,rgb(${rgb}))`;
+  ghost();
+  $('old').style.display=stale?'grid':'none';
+  $('revert').hidden=!stale;$('clear').hidden=$('all').hidden=!!stale;
+  panels.forEach((p,t)=>{const T=types[t];p.w.value=T.w;p.h.value=T.h;p.n.value=T.n;paint(p,{x:0,y:0,w:T.w,h:T.h});p.swap.disabled=T.w>5;p.info.innerHTML=`<b>${H[t].n}</b> remaining`});
+}
+function ghost(){
+  const T=types[tool], g=$('ghost');
+  if(!T||hover===null){g.style.display='none';return}
+  const x=hover%9,y=hover/9|0;
+  g.style.display='block';g.style.setProperty('--g',COL[tool]);
+  g.style.gridColumn=`${x+1} / span ${Math.min(rot?T.h:T.w,9-x)}`;
+  g.style.gridRow=`${y+1} / span ${Math.min(rot?T.w:T.h,5-y)}`;
+}
+const label=i=>'ABCDEFGHI'[i%9]+(1+(i/9|0));
+const paint=(p,r)=>{const s=rectCells(r);p.mini.forEach((c,i)=>c.classList.toggle('on',s.includes(i)))};
+
+/* SETUP */
+[['empty','Dug empty'],[0,'Treasure A'],[1,'Treasure B'],[2,'Treasure C'],['erase','Erase'],['rot','Rotate']].forEach(([v,text])=>{
+  const b=document.createElement('button');b.dataset.tool=v;b.setAttribute('aria-label',text);
+  if(typeof v==='number')b.style.borderBottom=`5px solid ${COL[v]}`;
+  b.innerHTML=`<span class="long">${text} <small>[${{empty:'1',0:'2',1:'3',2:'4',erase:'5/E',rot:'6/R'}[v]}]</small></span><span class="short">${{empty:'Empty',0:'A',1:'B',2:'C',erase:'Erase',rot:'⟳'}[v]}</span>`;
+  b.onclick=()=>{if(v==='rot')rot=!rot;else tool=v;render()};$('tools').append(b);
+});
+for(let i=0;i<45;i++){const b=document.createElement('button');b.onclick=e=>{if(!e.detail)commit({x:i%9,y:i/9|0,w:1,h:1},true)};cells.push(b);$('board').append(b)}
+$('board').insertAdjacentHTML('beforeend','<div id="old"><b>Outdated</b></div><div id="ghost"></div>');
+$('th').oninput=render;
+$('ta').onclick=()=>{useTh=false;render()};$('tb').onclick=()=>{useTh=!useTh;render()};
+$('revert').onclick=()=>{const s=JSON.parse(result.snap);types=s.types;empty=new Set(s.e);known=s.known;changed();say('Reverted to the last calculation.')};
+pointerRect($('board'),cells,r=>{const s=rectCells(r);cells.forEach((c,i)=>c.classList.toggle('pre',s.includes(i)))},commit);
+NAMES.forEach((name,t)=>{
+  const el=document.createElement('section');el.style.setProperty('--t',COL[t]);
+  el.innerHTML=`<h2>Treasure ${name}</h2><div class="mini">${'<i></i>'.repeat(45)}</div>
+  <div class="row"><label>Width<input type="number" min="1" max="9"></label><label>Height<input type="number" min="1" max="5"></label><button>Swap</button></div>
+  <label>Quantity</label><div class="qty"><button aria-label="Decrease">−</button><input type="number" inputmode="numeric" min="0" max="45" aria-label="Quantity"><button aria-label="Increase">+</button></div><small></small>`;
+  $('panels').append(el);
+  const [w,h,n]=el.querySelectorAll('input'), [swap,minus,plus]=el.querySelectorAll('button');
+  const p={w,h,n,swap,info:el.querySelector('small'),mini:[...el.querySelectorAll('i')]};panels.push(p);
+  const set=(key,v)=>{const x=int(v,key==='n'?0:1,{w:9,h:5,n:45}[key],types[t][key]);if(x!==types[t][key]){types[t][key]=x;changed()}else render()};
+  w.onchange=()=>set('w',w.value);h.onchange=()=>set('h',h.value);n.onchange=()=>set('n',n.value||NaN);
+  minus.onclick=()=>set('n',types[t].n-1);plus.onclick=()=>set('n',types[t].n+1);
+  swap.onclick=()=>{const T=types[t];[T.w,T.h]=[T.h,T.w];changed()};
+  pointerRect(el.querySelector('.mini'),p.mini,r=>paint(p,r),r=>{Object.assign(types[t],{w:r.w,h:r.h});changed()});
+  let y=null,start=0,moved=false;
+  n.onpointerdown=e=>{e.preventDefault();y=e.clientY;start=types[t].n;moved=false;n.setPointerCapture(e.pointerId);n.classList.add('drag')};
+  n.onpointermove=e=>{if(y===null)return;const d=Math.round((y-e.clientY)/14);if(d)moved=true;if(moved)set('n',start+d)};
+  n.onpointerup=()=>{y=null;n.classList.remove('drag');if(!moved){n.focus();n.select()}};
+  n.onpointercancel=()=>{y=null;n.classList.remove('drag')};
+});
+$('go').onclick=calculate;
+$('stop').onclick=()=>{stop();say('Calculation cancelled.')};
+$('vp').onclick=()=>{heat=false;render()};$('vh').onclick=()=>{heat=true;render()};
+['all',0,1,2].forEach(v=>{const b=document.createElement('button');b.textContent=v==='all'?'All':NAMES[v];b.dataset.show=v;b.onclick=()=>{show=v;render()};$('shows').append(b)});
+const ask=(text,fn)=>{$('q').textContent=text;$('yes').onclick=()=>{$('dlg').close();fn()};$('dlg').showModal()};
+$('no').onclick=()=>$('dlg').close();
+$('clear').onclick=()=>ask('Reset the board? Marked squares and results will be cleared.',()=>{empty.clear();known=[];result=null;changed()});
+$('all').onclick=()=>ask('Reset everything to defaults? Treasure settings, board and results will be lost.',()=>{types=defaults();empty.clear();known=[];result=null;tool='empty';show='all';rot=heat=false;$('samples').value=20000;$('seed').value=12345;$('th').value=50;useTh=true;changed()});
+$('board').addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;const i=cells.indexOf(document.elementFromPoint(e.clientX,e.clientY)?.closest('button'));hover=i<0||e.buttons?null:i;ghost()});
+$('board').addEventListener('pointerleave',()=>{hover=null;ghost()});
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT'||$('dlg').open)return;
+  const n={1:0,2:1,3:2,4:3,5:4,e:4,6:5,r:5}[e.key.toLowerCase()];
+  if(n!==undefined){e.preventDefault();$('tools').children[n].click()}
+});
+$('seed').onchange=$('samples').onchange=changed;
+render();
+</script>
+</body>
+</html>
