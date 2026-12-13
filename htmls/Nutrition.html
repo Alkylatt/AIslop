@@ -72,6 +72,18 @@ header .sw{width:auto}
 .tip{display:none;position:absolute;left:0;right:0;margin-top:30px;align-self:flex-start;z-index:5;background:var(--ink);color:var(--bg);border:3px solid var(--cal);padding:10px;font-size:.85rem;line-height:1.5}
 .lab.open .tip{display:block}
 @media(hover:hover){.info:hover+.tip{display:block}}
+.half{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.half input{height:46px}
+.half .sw span{padding:3px 2px;min-width:0;overflow-wrap:anywhere}
+#cards h5{margin:8px 0 6px;font-size:.85rem;border-bottom:2px solid var(--line)}
+h3{background:#262b2f!important;border-left:6px solid var(--ink)}
+#kcal{color:var(--cal)}
+#prot{color:var(--pro)}
+#wheels{display:flex;gap:6px;width:min(320px,calc(100vw - 32px))}
+.wheel{flex:1;height:114px;overflow:hidden;border:3px solid var(--ink);background:var(--bg);touch-action:none;cursor:ns-resize;user-select:none;-webkit-user-select:none}
+.wheel span{display:block;text-align:center;font:700 1rem/36px var(--mono);color:var(--dim);transform:perspective(120px) rotateX(28deg)}
+.wheel span:last-child{transform:perspective(120px) rotateX(-28deg)}
+.wheel span:nth-child(2){transform:none;color:var(--ink);font-size:1.4rem;font-weight:900;border-block:2px solid var(--cal);line-height:32px}
 table{width:100%;border-collapse:collapse;border:3px solid var(--ink);margin-top:12px}
 th,td{border:2px solid var(--line);padding:9px 10px;text-align:left;vertical-align:middle}
 thead th{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -88,9 +100,9 @@ tr.p th{border-left:8px solid var(--pro)}
 <main>
 <header>
 <div><h1 data-t="title"></h1><div class="num" id="today"></div></div>
-<div class="row"><select id="lang" aria-label="語言 Language" style="width:auto"><option value="zh">繁體中文</option><option value="en">English</option></select><button id="gear" data-t="settings"></button></div>
+<div class="row"><select id="lang" aria-label="語言 Language" style="width:auto"><option value="zh">繁體中文</option><option value="en">English</option></select></div>
 </header>
-<div class="row" style="margin-top:12px"><label><span data-t="date"></span><input type="date" id="date"></label><button id="goToday" data-t="goToday"></button></div>
+<div class="row" style="margin-top:12px"><div class="f"><span data-t="date"></span><div id="wheels"></div></div><button id="goToday" data-t="goToday"></button></div>
 <div id="warn" class="note"></div>
 <div class="grid" id="dash"></div>
 <div class="grid">
@@ -101,8 +113,8 @@ tr.p th{border-left:8px solid var(--pro)}
 <div id="estBox" class="fields">
 <div class="f"><span data-t="food"></span><select id="food" hidden></select><button type="button" id="pick" aria-haspopup="dialog" aria-controls="cards"></button></div>
 <div class="f"><span data-t="prep"></span><select id="prep" data-sw></select></div>
-<div class="f"><span class="lab"><label for="amount" data-t="amount"></label><button type="button" class="info" id="info" aria-describedby="tip" aria-label="info">i</button><span class="tip" id="tip" role="tooltip" data-t="tipText"></span></span><input type="number" id="amount" min="0" step="any" inputmode="decimal"></div>
-<div class="f"><span data-t="unit"></span><select id="unit" data-sw></select></div>
+<div class="half"><div class="f"><span class="lab"><label for="amount" data-t="amount"></label><button type="button" class="info" id="info" aria-describedby="tip" aria-label="info">i</button><span class="tip" id="tip" role="tooltip" data-t="tipText"></span></span><input type="number" id="amount" min="0" step="any" inputmode="decimal"></div>
+<div class="f"><span data-t="unit"></span><select id="unit" data-sw></select></div></div>
 </div>
 <div class="note" id="basis"></div>
 <div id="manBox" class="fields">
@@ -155,12 +167,13 @@ M('salmon','鮭魚','Salmon',208,20.4,206,22),M('tuna','鮪魚','Tuna',109,24.4,
 F('egg','全蛋','Whole egg',{cooked:[155,12.6],raw:[143,12.6]},{d:50,u:['顆','egg',50]}),F('white','蛋白','Egg white',{raw:[52,10.9],cooked:[52,10.9]},{d:33,u:['份蛋白','egg white',33]}),N('milk','全脂牛奶','Whole milk',61,3.2,{d:240,ml:1.03,u:cup}),N('lmilk','低脂牛奶','Low-fat milk',42,3.4,{d:240,ml:1.03,u:cup}),N('greek','希臘優格（原味低脂）','Greek yogurt (plain, low-fat)',73,10,{d:170,u:['盒','tub',170]}),N('yog','一般優格（原味）','Regular yogurt (plain)',61,3.5,{d:200}),N('cheese','起司（切達）','Cheese (cheddar)',403,24.9,{d:20,u:['片','slice',20]}),N('tofu','板豆腐','Firm tofu',88,8.5,{u:['塊','block',300]}),
 C('rice','白飯','White rice',130,2.7,{d:160,u:['碗','bowl',160]}),C('brice','糙米飯','Brown rice',123,2.7,{d:160,u:['碗','bowl',160]}),C('oat','燕麥粥','Oatmeal',71,2.5,{d:234,u:['碗','bowl',234]}),C('spot','地瓜','Sweet potato',90,2,{d:150,u:['條','potato',150]}),C('pot','馬鈴薯','Potato',87,1.9,{d:170,u:['顆','potato',170]}),F('broc','青花菜','Broccoli',{cooked:[35,2.4],raw:[34,2.8]}),F('spin','菠菜','Spinach',{cooked:[23,3],raw:[23,2.9]}),
 N('banana','香蕉','Banana',89,1.1,{d:118,u:['根','banana',118]}),N('apple','蘋果','Apple',52,.3,{d:182,u:['顆','apple',182]}),N('avo','酪梨','Avocado',160,2,{d:150,u:['顆','avocado',150]}),N('almond','杏仁','Almonds',579,21.2,{d:28,u:['把','handful',28]}),N('peanut','花生','Peanuts',567,25.8,{d:28,u:['把','handful',28]}),N('bread','白吐司','White bread',265,9,{d:30,u:['片','slice',30]})]})();
+const MEATS=['cbreast cthigh cdrum','beefl beefm gbeef','ploin pbelly gpork','lamb'].map(s=>s.split(' '));
 const CATS=['cbreast cthigh cdrum beefl beefm ploin pbelly lamb gbeef gpork','salmon tuna cod shrimp squid mack','egg white milk lmilk greek yog cheese tofu','rice brice oat spot pot bread','banana apple avo broc spin','almond peanut'].map(s=>s.split(' '));
 </script>
 
 <script id="i18n">
-const I18N={zh:{cats:['肉類','海鮮','蛋、乳品與豆腐','主食（碳水化合物）','蔬菜水果','堅果'],tipText:'份量是你實際吃下的量，依下方「單位」計算。公克／公斤指可食部分的重量（不含骨頭、外殼、果皮），並以所選的生／熟狀態秤量；毫升依密度換算；碗、顆、片等單位以括號內的公克數計算。',metric:'項目',value:'數值',rkcal:'建議每日熱量（維持體重）',rprot:'建議每日蛋白質',ratio:'蛋白質攝取比例',settings:'個人設定',date:'紀錄日期',goToday:'回到今天',est:'營養估算',man:'手動輸入',food:'食物',prep:'狀態',amount:'份量',unit:'單位',name:'食物名稱',qty:'份量說明',kcal:'熱量 (kcal)',prot:'蛋白質 (g)',meal:'餐別',notes:'備註（選填）',add:'新增紀錄',update:'儲存修改',adding:'新增食物',editing:'編輯紀錄',cancel:'清除／取消',foodNote:'估算值會因食材、烹調方式與實際份量而異，新增前可自行修改熱量與蛋白質。',log:'飲食紀錄',profile:'個人資料與建議攝取量',health:'適用於一般健康成人（18 歲以上），僅為估計值，並非醫療處方。兒童、孕婦或有需個別營養指導之疾病者請勿使用，請諮詢醫師或營養師。',sex:'生理性別',male:'男',female:'女',age:'年齡（歲）',height:'身高 (cm)',weight:'體重 (kg)',activity:'活動量',gkg:'蛋白質 (g/kg)',saveProfile:'儲存個人資料',history:'歷史紀錄',disclaimer:'食物營養值與能量需求皆為估計值。資料只儲存在此瀏覽器中。',calories:'熱量',protein:'蛋白質',target:'每日目標',left:'剩餘',exceed:'超出',below:'未達標',near:'接近目標',over:'已超標',cooked:'熟',raw:'生',ready:'即食／市售',g:'公克 (g)',kg:'公斤 (kg)',ml:'毫升 (ml)',basis:'每 100 g',density:'密度假設',breakfast:'早餐',lunch:'午餐',dinner:'晚餐',snack:'點心',empty:'尚無紀錄',edit:'編輯',del:'刪除',sure:'確定刪除？',items:'筆',open:'查看',added:'已新增紀錄',saved:'已儲存修改',deleted:'已刪除紀錄',psaved:'已儲存，建議值已更新',eName:'請輸入食物名稱',eAmt:'份量須大於 0，且換算後不超過 100 公斤',eNum:'熱量與蛋白質須為 0 以上的合理數字',eProf:'請檢查：年齡 18–100、身高 120–230、體重 30–300，蛋白質需在建議範圍',eStore:'無法寫入瀏覽器儲存空間，重新整理後資料可能遺失',eCorrupt:'部分儲存資料損毀，已略過；原始資料已另行備份',example:'目前使用範例個人資料，請到「個人設定」輸入你的資料。',bmr:'基礎代謝率 BMR',tdee:'每日總消耗 TDEE',rec:'建議每日攝取（維持體重）',range:'建議範圍',acts:['久坐','輕度活動','中度活動','高度活動','極高活動'],desc:['整天多在辦公室或家中久坐，很少運動。','大多久坐，偶爾散步或輕度運動。','規律中等強度運動，或日常活動量大。','高強度運動或粗重的工作。','幾乎每天重度勞動或密集訓練。']},
-en:{cats:['Meat','Seafood','Eggs, dairy and tofu','Carbohydrates','Fruit and vegetables','Nuts'],tipText:'Portion is how much you actually ate, counted in the unit chosen below. g and kg mean edible weight (no bones, shells or peel), weighed in the raw or cooked state you selected. ml is converted using density. Units such as bowl, egg or slice equal the grams shown in brackets.',metric:'Measure',value:'Value',rkcal:'Daily calories (maintenance)',rprot:'Daily protein',ratio:'Protein per body weight',settings:'Settings',date:'Log date',goToday:'Go to today',est:'Estimator',man:'Manual entry',food:'Food',prep:'Preparation',amount:'Portion',unit:'Unit',name:'Food name',qty:'Serving size',kcal:'Calories (kcal)',prot:'Protein (g)',meal:'Meal',notes:'Notes (optional)',add:'Add entry',update:'Save changes',adding:'Add food',editing:'Edit entry',cancel:'Clear / cancel',foodNote:'Estimates vary with ingredients, cooking method and actual portion size. You can adjust calories and protein before adding.',log:'Food log',profile:'Profile and recommendations',health:'General estimates for healthy adults (18+), not medical prescriptions. Not for children, pregnancy, or medical conditions that need individual nutrition guidance.',sex:'Biological sex',male:'Male',female:'Female',age:'Age (years)',height:'Height (cm)',weight:'Weight (kg)',activity:'Activity level',gkg:'Protein (g/kg)',saveProfile:'Save profile',history:'Daily history',disclaimer:'Food values and energy requirements are estimates. Data is stored only in this browser.',calories:'Calories',protein:'Protein',target:'Daily target',left:'Remaining',exceed:'Over by',below:'Below target',near:'Near target',over:'Over target',cooked:'Cooked',raw:'Raw',ready:'As sold',g:'grams (g)',kg:'kilograms (kg)',ml:'milliliters (ml)',basis:'Per 100 g',density:'assumed density',breakfast:'Breakfast',lunch:'Lunch',dinner:'Dinner',snack:'Snacks',empty:'Nothing logged yet',edit:'Edit',del:'Delete',sure:'Confirm delete?',items:'items',open:'View',added:'Entry added',saved:'Changes saved',deleted:'Entry deleted',psaved:'Saved. Targets updated.',eName:'Enter a food name',eAmt:'Portion must be above 0 and no more than 100 kg',eNum:'Calories and protein must be sensible numbers, 0 or more',eProf:'Check age 18–100, height 120–230, weight 30–300, and protein within range',eStore:'Browser storage is unavailable; data may be lost on refresh',eCorrupt:'Some saved data was damaged and skipped; the original was backed up',example:'Using an example profile. Open Settings to enter yours.',bmr:'BMR',tdee:'TDEE',rec:'Recommended daily intake (maintenance)',range:'Range',acts:['Sedentary','Lightly active','Moderately active','Very active','Extremely active'],desc:['Sitting at work or home most of the day, little exercise.','Mostly sedentary with occasional walking or light exercise.','Regular moderate exercise or an active daily routine.','Intense exercise or physically demanding work.','Heavy labor or intensive training almost every day.']}};
+const I18N={zh:{animals:['雞肉','牛肉','豬肉','羊肉'],cats:['肉類','海鮮','蛋、乳品與豆腐','主食（碳水化合物）','蔬菜水果','堅果'],tipText:'份量是你實際吃下的量，依下方「單位」計算。公克／公斤指可食部分的重量（不含骨頭、外殼、果皮），並以所選的生／熟狀態秤量；毫升依密度換算；碗、顆、片等單位換算後的公克數會顯示在下方。',metric:'項目',value:'數值',rkcal:'建議每日熱量（維持體重）',rprot:'建議每日蛋白質',ratio:'蛋白質攝取比例',settings:'個人設定',date:'紀錄日期',goToday:'回到今天',est:'營養估算',man:'手動輸入',food:'食物',prep:'狀態',amount:'份量',unit:'單位',name:'食物名稱',qty:'份量說明',kcal:'熱量 (kcal)',prot:'蛋白質 (g)',meal:'餐別',notes:'備註（選填）',add:'新增紀錄',update:'儲存修改',adding:'新增食物',editing:'編輯紀錄',cancel:'清除／取消',foodNote:'估算值會因食材、烹調方式與實際份量而異，新增前可自行修改熱量與蛋白質。',log:'飲食紀錄',profile:'個人資料與建議攝取量',health:'適用於一般健康成人（18 歲以上），僅為估計值，並非醫療處方。兒童、孕婦或有需個別營養指導之疾病者請勿使用，請諮詢醫師或營養師。',sex:'生理性別',male:'男',female:'女',age:'年齡（歲）',height:'身高 (cm)',weight:'體重 (kg)',activity:'活動量',gkg:'蛋白質 (g/kg)',saveProfile:'儲存個人資料',history:'歷史紀錄',disclaimer:'食物營養值與能量需求皆為估計值。資料只儲存在此瀏覽器中。',calories:'熱量',protein:'蛋白質',target:'每日目標',left:'剩餘',exceed:'超出',below:'未達標',near:'接近目標',over:'已超標',cooked:'熟',raw:'生',ready:'即食／市售',g:'公克 (g)',kg:'公斤 (kg)',ml:'毫升 (ml)',basis:'每 100 g',density:'密度假設',breakfast:'早餐',lunch:'午餐',dinner:'晚餐',snack:'點心',empty:'尚無紀錄',edit:'編輯',del:'刪除',sure:'確定刪除？',items:'筆',open:'查看',added:'已新增紀錄',saved:'已儲存修改',deleted:'已刪除紀錄',psaved:'已儲存，建議值已更新',eName:'請輸入食物名稱',eAmt:'份量須大於 0，且換算後不超過 100 公斤',eNum:'熱量與蛋白質須為 0 以上的合理數字',eProf:'請檢查：年齡 18–100、身高 120–230、體重 30–300，蛋白質需在建議範圍',eStore:'無法寫入瀏覽器儲存空間，重新整理後資料可能遺失',eCorrupt:'部分儲存資料損毀，已略過；原始資料已另行備份',example:'目前使用範例個人資料，請展開下方「個人資料與建議攝取量」輸入你的資料。',bmr:'基礎代謝率 BMR',tdee:'每日總消耗 TDEE',rec:'建議每日攝取（維持體重）',range:'建議範圍',acts:['久坐','輕度活動','中度活動','高度活動','極高活動'],desc:['整天多在辦公室或家中久坐，很少運動。','大多久坐，偶爾散步或輕度運動。','規律中等強度運動，或日常活動量大。','高強度運動或粗重的工作。','幾乎每天重度勞動或密集訓練。']},
+en:{animals:['Chicken','Beef','Pork','Lamb'],cats:['Meat','Seafood','Eggs, dairy and tofu','Carbohydrates','Fruit and vegetables','Nuts'],tipText:'Portion is how much you actually ate, counted in the unit chosen below. g and kg mean edible weight (no bones, shells or peel), weighed in the raw or cooked state you selected. ml is converted using density. For units such as bowl, egg or slice, the converted grams are shown below.',metric:'Measure',value:'Value',rkcal:'Daily calories (maintenance)',rprot:'Daily protein',ratio:'Protein per body weight',settings:'Settings',date:'Log date',goToday:'Go to today',est:'Estimator',man:'Manual entry',food:'Food',prep:'Preparation',amount:'Portion',unit:'Unit',name:'Food name',qty:'Serving size',kcal:'Calories (kcal)',prot:'Protein (g)',meal:'Meal',notes:'Notes (optional)',add:'Add entry',update:'Save changes',adding:'Add food',editing:'Edit entry',cancel:'Clear / cancel',foodNote:'Estimates vary with ingredients, cooking method and actual portion size. You can adjust calories and protein before adding.',log:'Food log',profile:'Profile and recommendations',health:'General estimates for healthy adults (18+), not medical prescriptions. Not for children, pregnancy, or medical conditions that need individual nutrition guidance.',sex:'Biological sex',male:'Male',female:'Female',age:'Age (years)',height:'Height (cm)',weight:'Weight (kg)',activity:'Activity level',gkg:'Protein (g/kg)',saveProfile:'Save profile',history:'Daily history',disclaimer:'Food values and energy requirements are estimates. Data is stored only in this browser.',calories:'Calories',protein:'Protein',target:'Daily target',left:'Remaining',exceed:'Over by',below:'Below target',near:'Near target',over:'Over target',cooked:'Cooked',raw:'Raw',ready:'As sold',g:'grams (g)',kg:'kilograms (kg)',ml:'milliliters (ml)',basis:'Per 100 g',density:'assumed density',breakfast:'Breakfast',lunch:'Lunch',dinner:'Dinner',snack:'Snacks',empty:'Nothing logged yet',edit:'Edit',del:'Delete',sure:'Confirm delete?',items:'items',open:'View',added:'Entry added',saved:'Changes saved',deleted:'Entry deleted',psaved:'Saved. Targets updated.',eName:'Enter a food name',eAmt:'Portion must be above 0 and no more than 100 kg',eNum:'Calories and protein must be sensible numbers, 0 or more',eProf:'Check age 18–100, height 120–230, weight 30–300, and protein within range',eStore:'Browser storage is unavailable; data may be lost on refresh',eCorrupt:'Some saved data was damaged and skipped; the original was backed up',example:'Using an example profile. Open Profile and recommendations below to enter yours.',bmr:'BMR',tdee:'TDEE',rec:'Recommended daily intake (maintenance)',range:'Range',acts:['Sedentary','Lightly active','Moderately active','Very active','Extremely active'],desc:['Sitting at work or home most of the day, little exercise.','Mostly sedentary with occasional walking or light exercise.','Regular moderate exercise or an active daily routine.','Intense exercise or physically demanding work.','Heavy labor or intensive training almost every day.']}};
 </script>
 
 <script id="app">
@@ -197,11 +210,11 @@ const unitName=(f,u)=>u==='serving'&&f.u?(S.lang==='zh'?f.u[0]+'（'+f.u[2]+' g�
 function foodOptions(){
  const f=foodOf($('food').value)||FOODS[0];
  options('prep',Object.keys(f.states).map(k=>[k,t(k)]));
- options('unit',['g','kg',...(f.ml?['ml']:[]),...(f.u?['serving']:[])].map(u=>[u,unitName(f,u)]));
+ options('unit',['g','kg',...(f.ml?['ml']:[]),...(f.u?['serving']:[])].map(u=>[u,u==='serving'?f.u[S.lang==='zh'?0:1]:u]));
 }
 const grams=()=>{const f=foodOf($('food').value),u=$('unit').value;return val('amount')*(u==='kg'?1000:u==='ml'?f.ml:u==='serving'?f.u[2]:1)};
 function basis(){const f=foodOf($('food').value),[k,p]=f.states[$('prep').value],g=grams();
- $('basis').textContent=`${t('basis')} (${t($('prep').value)}): ${k} kcal / ${p} g ${t('protein')}`+(g>0?` | = ${fmt(g,1)} g`:'')+(f.ml?` | ${t('density')} ${f.ml} g/ml`:'')}
+ $('basis').innerHTML=`${t('basis')} (${t($('prep').value)}): <span class="kc">${k} kcal</span> / <span class="pr">${p} g</span> ${t('protein')}`+(g>0?` | = ${fmt(g,1)} g`:'')+(f.ml?` | ${t('density')} ${f.ml} g/ml`:'')}
 function estimate(){const f=foodOf($('food').value),[k,p]=f.states[$('prep').value],g=grams(),good=ok(g,1e-9,1e5);
  $('kcal').value=good?+(g/100*k).toFixed(1):'';$('prot').value=good?+(g/100*p).toFixed(1):'';basis()}
 function setMode(m){mode=m;$('estBox').hidden=$('basis').hidden=m!=='est';$('manBox').hidden=m!=='man';$('mEst').setAttribute('aria-pressed',m==='est');$('mMan').setAttribute('aria-pressed',m==='man')}
@@ -209,7 +222,7 @@ function resetForm(){editing=null;['name','qty','notes','kcal','prot'].forEach(i
 const label=e=>{const f=foodOf(e.food);return f?{name:f[S.lang]+'（'+t(e.prep)+'）',qty:fmt(e.amount,2)+' × '+unitName(f,e.unit)}:{name:e.name||'?',qty:e.qty||''}};
 function meter(key,cls,unit,have,goal){
  const r=have/goal,state=r>1.05?'over':r>=.9?'near':'below',diff=goal-have;
- return `<section class="meter ${cls} ${state}"><h2>${t(key)}</h2><div class="big">${fmt(have)}</div><div class="num">/ ${fmt(goal)} ${unit} (${t('target')})</div><div class="bar" role="progressbar" aria-label="${t(key)}" aria-valuenow="${Math.round(r*100)}"><i style="width:${Math.min(r*100,100)}%"></i></div><div class="row" style="justify-content:space-between"><span class="state">${t(state)} ${fmt(r*100)}%</span><strong class="num">${t(diff<0?'exceed':'left')} ${fmt(Math.abs(diff))} ${unit}</strong></div></section>`;
+ return `<section class="meter ${cls} ${state}"><h2>${t(key)}</h2><div class="big">${fmt(have)}</div><div class="num">/ <span style="color:var(--c)">${fmt(goal)} ${unit}</span> (${t('target')})</div><div class="bar" role="progressbar" aria-label="${t(key)}" aria-valuenow="${Math.round(r*100)}"><i style="width:${Math.min(r*100,100)}%"></i></div><div class="row" style="justify-content:space-between"><span class="state">${t(state)} ${fmt(r*100)}%</span><strong class="num">${t(diff<0?'exceed':'left')} <span style="color:var(--c)">${fmt(Math.abs(diff))} ${unit}</span></strong></div></section>`;
 }
 function render(){
  document.documentElement.lang=S.lang==='zh'?'zh-Hant-TW':'en';document.title=t('title');$('lang').value=S.lang;
@@ -217,17 +230,17 @@ function render(){
  options('food',FOODS.map(f=>[f.id,f[S.lang]]));foodOptions();basis();
  options('meal',MEALS.map(m=>[m,t(m)]));options('sex',[['male',t('male')],['female',t('female')]]);options('act',t('acts').map((a,i)=>[i,a]));drawSw();drawCards();
  $('today').textContent=new Date().toLocaleDateString(S.lang==='zh'?'zh-TW':'en-US',{dateStyle:'full'});
- $('date').value=day;$('date').max=today;
+ drawDate();
  $('formTitle').textContent=t(editing?'editing':'adding')+' · '+day;$('save').textContent=t(editing?'update':'add');
  $('msg').textContent=flash?t(flash):'';$('pmsg').textContent=pflash?t(pflash):'';
  $('warn').textContent=[warning&&t(warning),!S.profile&&t('example')].filter(Boolean).join(' ');
  const list=S.records[day]||[],sum=totals(list),goal=targets();
  $('dash').innerHTML=meter('calories','c','kcal',sum.kcal,goal.kcal)+meter('protein','p','g',sum.prot,goal.prot);
  $('log').innerHTML=MEALS.map(m=>{const items=list.filter(e=>e.meal===m).sort((a,b)=>a.time-b.time),s=totals(items);
-  return `<h3><span>${t(m)}</span><span class="num">${fmt(s.kcal)} kcal / ${fmt(s.prot,1)} g</span></h3>`+(items.map(e=>{const l=label(e),d=new Date(e.time);
+  return `<h3><span>${t(m)}</span><span class="num"><span class="kc">${fmt(s.kcal)} kcal</span> / <span class="pr">${fmt(s.prot,1)} g</span></span></h3>`+(items.map(e=>{const l=label(e),d=new Date(e.time);
    return `<div class="entry"><div><strong>${esc(l.name)}</strong><br><small>${ymd(d)===day?'':ymd(d)+' '}${d.toTimeString().slice(0,5)} | ${esc(l.qty)}${e.notes?' | '+esc(e.notes):''}</small></div><div class="num"><span style="color:var(--cal)">${fmt(e.kcal,1)} kcal</span><br><span style="color:var(--pro)">${fmt(e.prot,1)} g</span></div><div class="row"><button data-edit="${esc(e.id)}">${t('edit')}</button><button data-del="${esc(e.id)}">${t(pendingDel===e.id?'sure':'del')}</button></div></div>`}).join('')||`<small>${t('empty')}</small>`)}).join('');
  $('history').innerHTML=Object.keys(S.records).filter(d=>S.records[d].length).sort().reverse().map(d=>{const s=totals(S.records[d]);
-  return `<div class="entry"><div class="num"><strong>${d}</strong> <small>${S.records[d].length} ${t('items')}</small></div><div class="num">${fmt(s.kcal)} kcal / ${fmt(s.prot,1)} g</div><button data-day="${d}">${t('open')}</button></div>`}).join('')||`<small>${t('empty')}</small>`;
+  return `<div class="entry"><div class="num"><strong>${d}</strong> <small>${S.records[d].length} ${t('items')}</small></div><div class="num"><span class="kc">${fmt(s.kcal)} kcal</span> / <span class="pr">${fmt(s.prot,1)} g</span></div><button data-day="${d}">${t('open')}</button></div>`}).join('')||`<small>${t('empty')}</small>`;
  renderCalc();
 }
 function draft(){return{sex:$('sex').value,age:val('age'),height:val('height'),weight:val('weight'),act:+$('act').value,gkg:val('gkg')}}
@@ -248,7 +261,8 @@ function drawSw(){document.querySelectorAll('select[data-sw]').forEach(s=>{
 function drawCards(){const cur=$('food').value;
  $('pick').innerHTML=`<span>${esc(foodOf(cur)[S.lang])}</span><span aria-hidden="true">▼</span>`;
  $('nav').innerHTML=t('cats').map((c,i)=>`<button type="button" data-cat="${i}">${c}</button>`).join('');
- $('list').innerHTML=CATS.map((ids,i)=>`<div class="cat"><h4>${t('cats')[i]}</h4><div class="cards">`+ids.map(id=>{const f=foodOf(id),[k,p]=Object.values(f.states)[0];return `<button type="button" data-food="${id}" aria-pressed="${id===cur}"><span>${esc(f[S.lang])}</span><small><span class="kc">${k} kcal</span><br>${t('protein')} <span class="pr">${p} g</span></small></button>`}).join('')+'</div></div>').join('');
+ const grid=ids=>'<div class="cards">'+ids.map(id=>{const f=foodOf(id),[k,p]=Object.values(f.states)[0];return `<button type="button" data-food="${id}" aria-pressed="${id===cur}"><span>${esc(f[S.lang])}</span><small><span class="kc">${k} kcal</span><br><span class="pr">${p} g</span> ${t('protein')}</small></button>`}).join('')+'</div>';
+ $('list').innerHTML=CATS.map((ids,i)=>`<div class="cat"><h4>${t('cats')[i]}</h4>`+(i?grid(ids):MEATS.map((m,j)=>`<h5>${t('animals')[j]}</h5>`+grid(m)).join(''))+'</div>').join('');
 }
 $('pick').onclick=()=>{$('cards').showModal();$('list').scrollTop=0};
 $('close').onclick=()=>$('cards').close();
@@ -287,7 +301,7 @@ $('log').onclick=ev=>{
  $('kcal').value=e.kcal;$('prot').value=e.prot;$('meal').value=e.meal;$('notes').value=e.notes||'';
  render();$('formTitle').scrollIntoView();
 };
-$('history').onclick=ev=>{const d=ev.target.dataset.day;if(d){goDay(d);$('date').scrollIntoView()}};
+$('history').onclick=ev=>{const d=ev.target.dataset.day;if(d){goDay(d);$('wheels').scrollIntoView()}};
 $('food').onchange=()=>{foodOptions();$('unit').value='g';$('amount').value=foodOf($('food').value).d;estimate()};
 $('unit').onchange=()=>{const u=$('unit').value;$('amount').value=u==='serving'?1:u==='kg'?.1:foodOf($('food').value).d;estimate()};
 $('prep').onchange=estimate;$('amount').oninput=estimate;
@@ -295,8 +309,27 @@ $('mEst').onclick=()=>{setMode('est');estimate()};
 $('mMan').onclick=()=>{setMode('man');$('kcal').value=$('prot').value=''};
 $('cancel').onclick=()=>{flash='';resetForm();render()};
 $('lang').onchange=()=>{S.lang=$('lang').value;persist();render()};
-$('gear').onclick=()=>{$('profile').open=true;$('profile').scrollIntoView()};
-$('date').onchange=()=>goDay($('date').value&&$('date').value<=today?$('date').value:today);
+
+function shifted(part,n){const [y,m,d]=day.split('-').map(Number),yy=y+(part===0?n:0),mm=m-1+(part===1?n:0);
+ const s=ymd(part===2?new Date(y,m-1,d+n):new Date(yy,mm,Math.min(d,new Date(yy,mm+1,0).getDate())));
+ return s>today?today:s<'2000-01-01'?day:s}
+function step(part,n){const s=shifted(part,n);if(s!==day)goDay(s)}
+const WHEELS=[0,1,2].map(part=>{
+ const w=document.createElement('div');w.className='wheel';w.tabIndex=0;w.setAttribute('role','spinbutton');$('wheels').append(w);
+ let y0=null,moved=false;
+ const slide=px=>{if(w.firstChild)w.firstChild.style.transform=`translateY(${px}px)`};
+ w.onpointerdown=e=>{y0=e.clientY;moved=false;w.setPointerCapture(e.pointerId)};
+ w.onpointermove=e=>{if(y0===null)return;let dy=e.clientY-y0;if(Math.abs(dy)>5)moved=true;
+  if(Math.abs(dy)>=30){const n=dy>0?-1:1;y0=e.clientY;dy=0;step(part,n)}slide(dy)};
+ w.onpointerup=e=>{if(y0!==null&&!moved){const r=w.getBoundingClientRect(),p=(e.clientY-r.top)/r.height;if(p<1/3)step(part,-1);else if(p>2/3)step(part,1)}y0=null;slide(0)};
+ w.onpointercancel=()=>{y0=null;slide(0)};
+ w.onwheel=e=>{e.preventDefault();if(e.deltaY)step(part,e.deltaY>0?1:-1)};
+ w.onkeydown=e=>{const n=e.key==='ArrowUp'?1:e.key==='ArrowDown'?-1:0;if(n){e.preventDefault();step(part,n)}};
+ return w});
+function drawDate(){const show=(s,p)=>p===1?new Date(2000,s.split('-')[1]-1,1).toLocaleDateString(S.lang==='zh'?'zh-TW':'en-US',{month:'short'}):s.split('-')[p];
+ WHEELS.forEach((w,p)=>{const near=n=>{const s=shifted(p,n);return s===day?'·':show(s,p)};
+  w.innerHTML=`<div><span>${near(-1)}</span><span>${show(day,p)}</span><span>${near(1)}</span></div>`;
+  w.setAttribute('aria-label',t('date')+' '+(p+1));w.setAttribute('aria-valuenow',+day.split('-')[p]);w.setAttribute('aria-valuetext',show(day,p))})}
 $('goToday').onclick=()=>goDay(today);
 $('act').onchange=()=>{$('gkg').value=DEF[$('act').value];pflash='';renderCalc()};
 ['sex','age','height','weight','gkg'].forEach(i=>$(i).oninput=()=>{pflash='';$('pmsg').textContent='';renderCalc()});
