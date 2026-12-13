@@ -80,7 +80,9 @@ function step(){const B=G.balls;
   const mY=b.y<32||b.y>H-32,mX=b.x<32||b.x>W-32,mid=Math.abs(b.x-W/2)<26;
   if(!mY){if(b.x<R&&b.vx<0){b.x=R;b.vx*=-.78;wall(b,s)}else if(b.x>W-R&&b.vx>0){b.x=W-R;b.vx*=-.78;wall(b,s)}}
   if(!mid&&!mX){if(b.y<R&&b.vy<0){b.y=R;b.vy*=-.78;wall(b,s)}else if(b.y>H-R&&b.vy>0){b.y=H-R;b.vy*=-.78;wall(b,s)}}
-  for(const k of POCK)if(D(b.x-k[0],b.y-k[1])<k[2]){b.a=false;b.vx=b.vy=0;G.shot.pocketed.push(b.n);Snd.pocket();break}}
+  let out=b.x<-4||b.x>W+4||b.y<-4||b.y>H+4;/* escaped the table near a pocket mouth: count as pocketed */
+  if(!out)for(const k of POCK)if(D(b.x-k[0],b.y-k[1])<k[2]){out=true;break}
+  if(out){b.a=false;b.vx=b.vy=0;G.shot.pocketed.push(b.n);Snd.pocket()}}
  for(let it=0;it<2;it++)for(let i=0;i<B.length;i++){const a=B[i];if(!a.a)continue;for(let j=i+1;j<B.length;j++){const b=B[j];if(!b.a)continue;
   const dx=b.x-a.x,dy=b.y-a.y,d=D(dx,dy);if(d>=2*R||d===0)continue;const nx=dx/d,ny=dy/d,ov=(2*R-d)/2;
   a.x-=nx*ov;a.y-=ny*ov;b.x+=nx*ov;b.y+=ny*ov;const vn=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
