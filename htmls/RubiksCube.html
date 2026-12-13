@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RUBIK / 3D</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--a:#e6ff00;--ink:#f4f4ee;--p:#101216}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{background:#171a21;color:var(--ink);font:12px 'Space Mono',monospace}
+#grid,#stage{position:fixed;inset:0}
+#grid{background-image:linear-gradient(#ffffff0b 1px,transparent 1px),linear-gradient(90deg,#ffffff0b 1px,transparent 1px);background-size:48px 48px}
+#ghost{position:fixed;left:-2vw;top:30%;font:28vw/1 'Archivo Black',Impact,sans-serif;color:#ffffff09;white-space:nowrap}
+#stage{touch-action:none;cursor:grab}
+header{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:max(10px,env(safe-area-inset-top)) 14px;pointer-events:none}
+h1,#count{font-family:'Archivo Black',Impact,sans-serif;font-weight:400}
+h1{font-size:clamp(34px,7vw,104px);line-height:.85;letter-spacing:-.04em}
+#count{font-size:clamp(34px,6vw,84px);line-height:.9;color:var(--a);text-align:right}
+header div>b{background:var(--a);color:#000;padding:2px 8px}
+button,select,input{font:700 12px 'Space Mono',monospace;color:var(--ink);background:var(--p);border:2px solid var(--ink);padding:8px 10px;cursor:pointer}
+button:hover,button.on{background:var(--a);border-color:var(--a);color:#000}
+:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+input{accent-color:var(--a);padding:2px}
+#dock{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));background:var(--p);border:4px solid var(--ink);padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#hist{flex:1 1 100%;white-space:nowrap;overflow-x:auto;color:var(--a)}
+#info{position:fixed;left:14px;right:14px;bottom:150px;pointer-events:none;text-align:center}
+#turn{position:fixed;left:50%;transform:translateX(-50%);bottom:180px;display:none;gap:8px;white-space:nowrap}
+aside{position:fixed;top:0;right:0;bottom:0;width:min(340px,100%);background:var(--p);border-left:6px solid var(--a);padding:16px;overflow:auto;transform:translateX(105%);visibility:hidden;transition:.2s;z-index:3}
+aside.open{transform:none;visibility:visible}
+aside label{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #fff3}
+aside h2{font:24px 'Archivo Black',Impact,sans-serif;margin:14px 0 6px}
+details{position:fixed;left:14px;top:clamp(90px,15vh,170px);max-width:250px}
+summary{cursor:pointer;color:var(--a)}
+.help{background:var(--p);border:3px solid var(--ink);margin-top:6px;max-height:55vh;overflow:auto;line-height:2}
+.help h3{font:400 20px 'Archivo Black',Impact,sans-serif;background:var(--a);color:#000;padding:4px 10px}
+.help h4{color:var(--a);border-top:2px solid #fff3;margin-top:6px;padding:4px 10px 0;font-size:13px}
+.help p{padding:0 10px 6px}
+mark{background:#e6ff0026;color:var(--a);font-weight:700}
+kbd{display:inline-block;border:2px solid var(--ink);border-bottom-width:4px;padding:0 5px;margin-right:4px;line-height:1.4;font:700 11px 'Space Mono',monospace}
+#more{display:none}
+@media(max-width:700px){#dock:not(.open)>:not(.key){display:none}#more{display:block}#info{bottom:90px}#turn{bottom:120px}#dock.open~#info,#dock.open~#turn{display:none!important}}
+</style>
+</head>
+<body>
+<div id="grid"></div><div id="ghost">3×3×3</div><div id="stage" aria-label="Rubik's Cube viewport"></div>
+<header><h1>RUBIK<br>/ 3D</h1><div style="text-align:right"><div id="count">000</div><b id="status">SOLVED</b><br><button id="gear" style="pointer-events:auto;margin-top:8px">Settings</button></div></header>
+<details><summary>Controls help</summary><div class="help">
+<h3>How to play</h3>
+<h4>Mouse and touch</h4>
+<p><mark>Drag a sticker</mark> to turn its layer.<br><mark>Drag the background</mark> or right-drag to orbit.<br><mark>Scroll or pinch</mark> to zoom.</p>
+<h4>Turn one face</h4>
+<p><mark>Click a sticker</mark> to select its face. Click again to turn it clockwise, or drag around it to twist.</p>
+<h4>Keyboard</h4>
+<p><kbd>U</kbd><kbd>D</kbd><kbd>L</kbd><kbd>R</kbd><kbd>F</kbd><kbd>B</kbd> faces<br><kbd>M</kbd><kbd>E</kbd><kbd>S</kbd> middle slices<br><kbd>Shift</kbd> reverse a turn<br><kbd>Z</kbd> undo <kbd>Y</kbd> redo<br><kbd>Space</kbd> scramble<br><kbd>Enter</kbd> solve<br><kbd>Backspace</kbd> reset<br><kbd>Esc</kbd> deselect</p>
+</div></details>
+<div id="dock">
+<button class="key" data-do="scramble">Scramble</button><button class="key" data-do="solve">Solve</button><button class="key" data-do="undo">Undo</button><button id="more">More</button>
+<button data-do="redo">Redo</button><button data-do="reset">Reset</button><button data-do="view">Reset camera</button>
+<span>Speed <input id="speed" type="range" min="1" max="10" value="5"></span>
+<span>Scramble length <input id="len" type="number" min="1" max="100" value="20" style="width:64px"></span>
+<div id="hist">No moves yet. Drag a sticker to start.</div>
+</div>
+<div id="info"></div>
+<div id="turn"><button data-do="cw">Turn ↻</button><button data-do="ccw">Turn ↺</button></div>
+<aside id="panel"><button id="close">Close</button><h2>Presets</h2><div id="presets"></div><h2>Graphics</h2><div id="opts"></div></aside>
+<!-- Only dependency: Three.js r128 from cdnjs -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), HALF=Math.PI/2, AX='xyz';
+/* notation: [axis, layer, clockwise quarter-turn sign] */
+const MOVES={R:[0,1,-1],L:[0,-1,1],M:[0,0,1],U:[1,1,-1],D:[1,-1,1],E:[1,0,1],F:[2,1,-1],B:[2,-1,1],S:[2,0,-1]};
+const move=(a,l,q)=>({a,l,q}), inv=m=>move(m.a,m.l,-m.q);
+const name=m=>{const [k,v]=Object.entries(MOVES).find(([,v])=>v[0]===m.a&&v[1]===m.l);return k+(m.q===v[2]?'':"'")};
+
+/* ---------- settings ---------- */
+const OFF=['Off','Low','High'], LMH=['Low','Medium','High'];
+const SCHEMA={scale:['Render scale',[.5,.75,1,1.5,2]],aa:['Anti-aliasing',['Off','On']],shadow:['Shadows',['Off','Low','Medium','High']],ao:['Ambient occlusion',OFF],refl:['Reflection quality',OFF],tex:['Texture quality',LMH],light:['Lighting quality',LMH],envlight:['Environment light',['Studio','Warm','Cool']],material:['Cube material',['Glossy','Matte','Metallic']],finish:['Sticker finish',['Glossy','Matte']],floor:['Floor + ground shadow',['On','Off']],envref:['Environment reflections',['On','Off']]};
+const PRESETS={'Low ▮▯▯':[.75,'Off','Off','Off','Off','Low','Low'],'Medium ▮▮▯':[1,'On','Low','Low','Low','Medium','Medium'],'High ▮▮▮':[1.5,'On','High','High','High','High','High']};
+const S={envlight:'Studio',material:'Glossy',finish:'Glossy',floor:'On',envref:'On',bg:'#171a21'};
+const usePreset=n=>Object.keys(SCHEMA).slice(0,7).forEach((k,i)=>S[k]=PRESETS[n][i]);
+usePreset('Medium ▮▮▯');
+
+/* ---------- scene and cube ---------- */
+const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(35,1,.1,100), stage=$('#stage');
+const hemi=new THREE.HemisphereLight(), sun=new THREE.DirectionalLight(0xffffff,.7), fill=new THREE.DirectionalLight(0x99bbff,.3), rim=new THREE.DirectionalLight(0xffffff,.35);
+sun.position.set(4,8,5);fill.position.set(-6,1,3);rim.position.set(-2,3,-6);
+Object.assign(sun.shadow.camera,{left:-5,right:5,top:5,bottom:-5});sun.shadow.bias=-.001;
+const floor=new THREE.Mesh(new THREE.CircleGeometry(5,64),new THREE.MeshStandardMaterial({roughness:1}));
+floor.rotation.x=-HALF;floor.position.y=-2.7;floor.receiveShadow=true;
+scene.add(hemi,sun,fill,rim,floor);
+
+function rounded(w,r){const s=new THREE.Shape(),h=w/2;s.moveTo(-h+r,-h);s.lineTo(h-r,-h);s.quadraticCurveTo(h,-h,h,-h+r);s.lineTo(h,h-r);s.quadraticCurveTo(h,h,h-r,h);s.lineTo(-h+r,h);s.quadraticCurveTo(-h,h,-h,h-r);s.lineTo(-h,-h+r);s.quadraticCurveTo(-h,-h,-h+r,-h);return s}
+const bodyGeo=new THREE.ExtrudeGeometry(rounded(.86,.08),{depth:.86,bevelThickness:.045,bevelSize:.045,bevelSegments:3});bodyGeo.center();
+const stickGeo=new THREE.ShapeGeometry(rounded(.82,.13),8);
+const std=c=>new THREE.MeshStandardMaterial({color:c});
+const body=[std(0x0b0c0e)];
+const ringShape=rounded(.87,.15);ringShape.holes.push(rounded(.75,.1));
+const ringGeo=new THREE.ShapeGeometry(ringShape,8), ringMat=new THREE.MeshBasicMaterial({color:0xe6ff00,transparent:true,opacity:.8,depthWrite:false});
+/* order: +x -x +y -y +z -z */
+const paint=[0xc41424,0xff6a00,0xf4f4f0,0xffd500,0x009b48,0x0051ba].map(std);
+const cubies=[];
+for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++){
+ if(!x&&!y&&!z)continue;
+ const c=new THREE.Mesh(bodyGeo,body[0]);c.userData.home=V(x,y,z);c.position.set(x,y,z);
+ [[x,1,0,0],[x,-1,0,0],[y,0,1,0],[y,0,-1,0],[z,0,0,1],[z,0,0,-1]].forEach(([v,...n],i)=>{
+  if(v!==n[0]+n[1]+n[2])return;
+  const s=new THREE.Mesh(stickGeo,paint[i]),d=V(...n);s.position.copy(d).multiplyScalar(.477);s.quaternion.setFromUnitVectors(V(0,0,1),d);s.userData={n:d,col:i};c.add(s);
+  const o=new THREE.Mesh(ringGeo,ringMat);o.position.z=.006;o.visible=false;o.raycast=()=>{};s.add(o)});
+ c.traverse(o=>o.castShadow=o.receiveShadow=true);scene.add(c);cubies.push(c)}
+
+/* ---------- state and animation ---------- */
+const Cube={hist:[],redo:[],queue:[],anim:null,pivot:new THREE.Group(),
+ grab(a,l){this.pivot.rotation.set(0,0,0);this.pivot.updateMatrixWorld();cubies.filter(c=>Math.round(c.position[AX[a]])===l).forEach(c=>this.pivot.attach(c))},
+ release(){this.pivot.updateMatrixWorld();[...this.pivot.children].forEach(c=>{scene.attach(c);c.position.round();
+  const m=new THREE.Matrix4().makeRotationFromQuaternion(c.quaternion);m.elements=m.elements.map(Math.round);c.quaternion.setFromRotationMatrix(m)})},
+ tween(a,from,to,q){this.anim={a,from,to,t:performance.now(),d:(560-S.speed*48)*Math.max(.35,Math.abs(to-from)/HALF)}},
+ step(now){
+  if(!this.anim&&this.queue.length){const m=this.queue.shift();this.grab(m.a,m.l);this.tween(m.a,0,m.q*HALF);Input.glow()}
+  const n=this.anim;if(!n)return;
+  const k=Math.min(1,Math.max(0,(now-n.t)/n.d)),e=k*k*(3-2*k);
+  this.pivot.rotation[AX[n.a]]=n.from+(n.to-n.from)*e;
+  if(k===1){this.release();this.anim=null;UI.update()}},
+ do(m){this.hist.push(m);this.redo=[];this.queue.push(m);UI.update()},
+ undo(){const m=this.hist.pop();if(m){this.redo.push(m);this.queue.push(inv(m));UI.update()}},
+ redoMove(){const m=this.redo.pop();if(m){this.hist.push(m);this.queue.push(m);UI.update()}},
+ reset(){this.release();this.anim=null;this.queue=[];this.hist=[];this.redo=[];cubies.forEach(c=>{c.position.copy(c.userData.home);c.quaternion.identity()});UI.update()},
+ scramble(){const n=Math.min(100,Math.max(1,+$('#len').value||20));let last=-1;
+  for(let i=0;i<n;){const k='RLUDFB'[Math.random()*6|0],[a,l,q]=MOVES[k];if(a===last)continue;last=a;this.do(move(a,l,Math.random()<.5?q:-q));i++}},
+ /* Solve: cancel redundant turns in the history, then play the inverse */
+ solve(){if(this.solved())return;const st=[];
+  for(const m of this.hist){const t=st[st.length-1];if(t&&t.a===m.a&&t.l===m.l){t.q=(t.q+m.q+4)%4;if(!t.q)st.pop()}else st.push(move(m.a,m.l,(m.q+4)%4))}
+  st.reverse().forEach(t=>{if(t.q===2){this.do(move(t.a,t.l,1));this.do(move(t.a,t.l,1))}else this.do(move(t.a,t.l,t.q===1?-1:1))})},
+ solved(){const f={};for(const c of cubies)for(const s of c.children){const k=s.userData.n.clone().applyQuaternion(c.quaternion).round().toArray().join();if((f[k]??=s.userData.col)!==s.userData.col)return false}return true}
+};
+scene.add(Cube.pivot);
+
+/* ---------- renderer ---------- */
+const View={r:null,env:null,theta:.65,phi:1.05,zoom:1,vx:0,vy:0,
+ build(){if(this.r){this.env?.dispose();this.env=null;sun.shadow.map?.dispose();sun.shadow.map=null;this.r.dispose();this.r.forceContextLoss();this.r.domElement.remove()}
+  this.r=new THREE.WebGLRenderer({antialias:S.aa==='On',alpha:true});stage.append(this.r.domElement);this.apply()},
+ resize(){this.r.setPixelRatio(Math.min(devicePixelRatio,2)*S.scale);this.r.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()},
+ texture(){const n={Low:64,Medium:128,High:256}[S.tex],c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,n,n);
+  if(S.ao!=='Off'){const d=g.createRadialGradient(n/2,n/2,n*.25,n/2,n/2,n*.72);d.addColorStop(0,'#0000');d.addColorStop(1,S.ao==='High'?'#0007':'#0003');g.fillStyle=d;g.fillRect(0,0,n,n)}
+  if(S.tex!=='Low')for(let i=0;i<n*n/12;i++){g.fillStyle='#00000012';g.fillRect(Math.random()*n,Math.random()*n,1,1)}
+  const t=new THREE.CanvasTexture(c);t.repeat.set(1/.82,1/.82);t.offset.set(.5,.5);t.anisotropy=S.tex==='High'?8:1;return t},
+ envMap(){const c=document.createElement('canvas');c.width=S.refl==='High'?512:128;c.height=c.width/2;const g=c.getContext('2d'),w=c.width,h=c.height;
+  g.fillStyle='#252a33';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.fillRect(w*.1,h*.12,w*.2,h*.25);g.fillRect(w*.6,h*.2,w*.08,h*.5);
+  const t=new THREE.CanvasTexture(c);t.mapping=THREE.EquirectangularReflectionMapping;const p=new THREE.PMREMGenerator(this.r),rt=p.fromEquirectangular(t);t.dispose();p.dispose();return rt},
+ apply(){
+  this.env?.dispose();this.env=S.refl!=='Off'&&S.envref==='On'?this.envMap():null;
+  const rough={Glossy:.3,Matte:.75,Metallic:.32}[S.material],metal=S.material==='Metallic'?.65:0;
+  paint[0].map?.dispose();const tex=this.texture();
+  [...body,...paint].forEach(m=>{const st=paint.includes(m);m.roughness=st?(S.finish==='Matte'?.8:rough*.8):rough;m.metalness=st?metal*.7:metal;m.map=st?tex:null;
+   m.envMap=this.env?.texture||null;m.envMapIntensity=S.refl==='High'?.8:.35;m.needsUpdate=true});
+  const size={Low:512,Medium:1024,High:2048}[S.shadow];
+  this.r.shadowMap.enabled=!!size;this.r.shadowMap.type=THREE.PCFSoftShadowMap;sun.castShadow=!!size;
+  if(size){sun.shadow.mapSize.set(size,size);sun.shadow.map?.dispose();sun.shadow.map=null}
+  floor.material.needsUpdate=true;floor.visible=S.floor==='On';floor.material.color.set(S.bg).offsetHSL(0,0,.06);
+  const [sky,gnd]={Studio:[0xffffff,0x444455],Warm:[0xffe2bd,0x4a3025],Cool:[0xcfe4ff,0x1d2a48]}[S.envlight];
+  hemi.color.set(sky);hemi.groundColor.set(gnd);hemi.intensity=.75;fill.visible=S.light!=='Low';rim.visible=S.light==='High';
+  document.body.style.background=S.bg;this.resize()},
+ frame(now){
+  if(!Input.ptr.size){this.theta+=this.vx;this.phi+=this.vy;this.vx*=.9;this.vy*=.9}
+  this.phi=Math.min(2.85,Math.max(.3,this.phi));
+  const d=13*this.zoom*Math.max(1,.85/camera.aspect);
+  camera.position.setFromSphericalCoords(d,this.phi,this.theta);camera.lookAt(0,0,0);camera.updateMatrixWorld();
+  Cube.step(now);this.r.render(scene,camera);requestAnimationFrame(t=>this.frame(t))}
+};
+
+/* ---------- input ---------- */
+const ray=new THREE.Raycaster();
+const Input={ptr:new Map(),drag:null,sel:null,hover:null,pinch:0,
+ pick(e){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);
+  const h=ray.intersectObjects(cubies,true)[0];if(!h)return null;
+  const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);
+  const a=[0,1,2].reduce((b,i)=>Math.abs(n[AX[i]])>Math.abs(n[AX[b]])?i:b,0);
+  const c=h.object.parent===scene||h.object.parent===Cube.pivot?h.object:h.object.parent;
+  return{obj:h.object,point:h.point,a,l:Math.sign(n[AX[a]]),p:c.position.clone().round()}},
+ glow(){const f=this.sel,moving=Cube.pivot.children.length;
+  cubies.forEach(c=>{const on=moving?c.parent===Cube.pivot:!!f&&Math.round(c.position[AX[f.a]])===f.l;
+   c.children.forEach(st=>st.children[0].visible=on||(!moving&&st===this.hover))})},
+ select(f){this.sel=f;this.glow();$('#turn').style.display=f?'flex':'none';UI.hint()},
+ screen(v){const p=v.clone().project(camera);return new THREE.Vector2(p.x*innerWidth/2,-p.y*innerHeight/2)},
+ /* choose the layer whose surface motion best matches the drag */
+ choose(hit,d){const twist=this.sel&&this.sel.a===hit.a&&this.sel.l===hit.l;
+  const test=list=>{let best=null;for(const a of list){const e=V();e[AX[a]]=1;
+   const s=this.screen(hit.point.clone().addScaledVector(e.cross(hit.point),.01)).sub(this.screen(hit.point)).multiplyScalar(100);
+   if(s.length()<20)continue;const score=Math.abs(s.dot(d))/s.length();if(!best||score>best.score)best={a,l:a===hit.a?hit.l:hit.p[AX[a]],s,score}}return best};
+  return(twist&&(hit.p.lengthSq()>1)&&test([hit.a]))||test([0,1,2].filter(a=>a!==hit.a))},
+ down(e){stage.setPointerCapture(e.pointerId);this.ptr.set(e.pointerId,e);View.vx=View.vy=0;this.hover=null;this.glow();
+  if(this.ptr.size>1){this.cancel();this.drag={mode:'pinch'};const [a,b]=[...this.ptr.values()];this.pinch=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);return}
+  const hit=e.button===0?this.pick(e):null;
+  this.drag={mode:hit?'layer':'orbit',hit,x:e.clientX,y:e.clientY,moved:false,left:e.button===0}},
+ moveTo(e){const old=this.ptr.get(e.pointerId);
+  if(!old){if(e.pointerType==='mouse'){const h=this.pick(e);this.hover=h&&h.obj;stage.style.cursor=h?'pointer':'grab';this.glow()}return}
+  this.ptr.set(e.pointerId,e);const g=this.drag;if(!g)return;
+  if(g.mode==='pinch'){if(this.ptr.size<2)return;const [a,b]=[...this.ptr.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);this.zoomBy(this.pinch/(d||1));this.pinch=d;return}
+  const d=new THREE.Vector2(e.clientX-g.x,e.clientY-g.y);if(d.length()>8)g.moved=true;if(!g.moved)return;
+  if(g.mode==='orbit'){View.vx=-(e.clientX-old.clientX)*.008;View.vy=-(e.clientY-old.clientY)*.008;View.theta+=View.vx;View.phi+=View.vy;return}
+  if(!g.turn){if(Cube.anim||Cube.queue.length)return;g.turn=this.choose(g.hit,d);if(!g.turn)return;Cube.grab(g.turn.a,g.turn.l);this.glow()}
+  const t=g.turn;g.angle=Math.max(-Math.PI,Math.min(Math.PI,d.dot(t.s)/t.s.lengthSq()));
+  Cube.pivot.rotation[AX[t.a]]=g.angle;
+  const q=this.quarters(g.angle);$('#info').textContent=q?'Release to turn '+name(move(t.a,t.l,Math.sign(q)))+(Math.abs(q)>1?' ×2':''):'Keep dragging, or release to cancel'},
+ quarters(a){return Math.abs(a)<.3?0:Math.sign(a)*Math.max(1,Math.round(Math.abs(a)/HALF))},
+ up(e,cancelled){if(!this.ptr.delete(e.pointerId))return;const g=this.drag;if(!g)return;
+  if(g.mode==='pinch'){if(!this.ptr.size)this.drag=null;return}
+  if(g.turn){const t=g.turn,q=cancelled?0:this.quarters(g.angle);
+   for(let i=0;i<Math.abs(q);i++)Cube.hist.push(move(t.a,t.l,Math.sign(q)));
+   if(q)Cube.redo=[];Cube.tween(t.a,g.angle,q*HALF);this.select(null);UI.update()}
+  else if(!g.moved&&g.left&&!cancelled){const h=g.hit,s=this.sel;
+   if(!h)this.select(null);else if(s&&s.a===h.a&&s.l===h.l)UI.act('cw');else this.select({a:h.a,l:h.l})}
+  this.drag=null;this.glow();UI.hint()},
+ cancel(){const g=this.drag;if(g?.turn)Cube.tween(g.turn.a,g.angle,0);this.drag=null},
+ zoomBy(f){View.zoom=Math.min(1.8,Math.max(.65,View.zoom*f))}
+};
+
+/* ---------- UI ---------- */
+const UI={
+ update(){$('#count').textContent=String(Cube.hist.length).padStart(3,'0');
+  $('#status').textContent=Cube.anim||Cube.queue.length?'TURNING':Cube.solved()?'SOLVED':'SCRAMBLED';
+  const h=$('#hist');h.textContent=Cube.hist.map(name).join(' ')||'No moves yet. Drag a sticker to start.';h.scrollLeft=h.scrollWidth;Input.glow();this.hint()},
+ hint(){const f=Input.sel;$('#info').textContent=f?'Face '+name(move(f.a,f.l,MOVES.R[2]))[0]+' selected. Click it again, or drag around it':'Drag a sticker to turn. Drag the background to orbit.'},
+ act(k){Input.cancel();const f=Input.sel;
+  if(k==='cw'||k==='ccw'){if(!f)return;const q=Object.values(MOVES).find(v=>v[0]===f.a&&v[1]===f.l)[2];Cube.do(move(f.a,f.l,k==='cw'?q:-q))}
+  else if(k==='view'){View.theta=.65;View.phi=1.05;View.zoom=1;View.vx=View.vy=0}
+  else{Input.select(null);k==='redo'?Cube.redoMove():Cube[k]()}},
+ init(){
+  document.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>{this.act(b.dataset.do);b.blur()});
+  $('#gear').onclick=()=>$('#panel').classList.add('open');$('#close').onclick=()=>$('#panel').classList.remove('open');
+  $('#more').onclick=()=>$('#dock').classList.toggle('open');
+  S.speed=5;$('#speed').oninput=e=>S.speed=+e.target.value;
+  const sel={},change=(k,v)=>{const aa=S.aa;S[k]=v;S.aa!==aa?View.build():View.apply()};
+  for(const [k,[label,opts]] of Object.entries(SCHEMA)){const l=document.createElement('label'),s=sel[k]=document.createElement('select');l.append(label,s);
+   opts.forEach(o=>s.add(new Option(k==='scale'?o+'×':o,o)));s.value=S[k];s.onchange=()=>{change(k,k==='scale'?+s.value:s.value);mark('')};$('#opts').append(l)}
+  const col=document.createElement('label'),c=document.createElement('input');c.type='color';c.value=S.bg;c.oninput=()=>change('bg',c.value);col.append('Background',c);$('#opts').append(col);
+  const mark=n=>[...$('#presets').children].forEach(b=>b.classList.toggle('on',b.textContent===n));
+  Object.keys(PRESETS).forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const aa=S.aa;usePreset(n);for(const k in sel)sel[k].value=S[k];S.aa!==aa?View.build():View.apply();mark(n)};$('#presets').append(b)});
+  mark('Medium ▮▮▯');
+  stage.onpointerdown=e=>Input.down(e);stage.onpointermove=e=>Input.moveTo(e);stage.onpointerup=e=>Input.up(e);stage.onpointercancel=e=>Input.up(e,true);
+  stage.onpointerleave=()=>{Input.hover=null;Input.glow()};
+  stage.oncontextmenu=e=>e.preventDefault();stage.addEventListener('wheel',e=>{e.preventDefault();Input.zoomBy(Math.exp(e.deltaY*.001))},{passive:false});
+  addEventListener('resize',()=>View.resize());
+  addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName)||Input.drag)return;
+   const k=e.key.toUpperCase(),cmd=e.ctrlKey||e.metaKey;
+   let a={Z:e.shiftKey&&cmd?'redo':'undo',Y:'redo',' ':'scramble',ENTER:'solve',BACKSPACE:'reset'}[k];
+   if(cmd&&k!=='Z'&&k!=='Y')return;
+   if(a){e.preventDefault();this.act(a)}else if(MOVES[k]){const [ax,l,q]=MOVES[k];Input.select(null);Cube.do(move(ax,l,e.shiftKey?-q:q))}else if(k==='ESCAPE')Input.select(null)})}
+};
+if(!window.THREE)$('#info').textContent='Three.js did not load. Check your connection and reload.';
+UI.init();View.build();UI.update();requestAnimationFrame(t=>View.frame(t));
+</script>
+</body>
+</html>
