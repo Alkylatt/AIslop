@@ -96,6 +96,18 @@ nav .armed{background:#d5160c;color:#fff}
 .tape{background:repeating-linear-gradient(45deg,#e3170a 0 16px,#000 16px 32px);height:18px}
 @media(max-width:700px){nav{grid-template-columns:repeat(3,1fr)}aside{bottom:170px}}
 @media(max-height:500px){nav{grid-template-columns:repeat(9,1fr)}aside{bottom:56px}}
+#form .presets{grid-template-columns:repeat(4,1fr)}
+.gt{grid-column:1/-1;font:900 22px var(--disp);text-transform:uppercase;border-bottom:3px solid var(--ink);margin-top:8px}
+.presets .custom{grid-column:1/-1;font-size:18px}
+.wide{grid-column:1/-1}
+.seg{display:flex;border:2px solid var(--ink)}
+.seg button{flex:1;border:0;border-right:2px solid var(--ink);font-size:12px;padding:6px 4px}
+.seg button:last-child{border-right:0}
+.seg [aria-checked=true]{background:var(--ink);color:var(--bg);box-shadow:inset 0 -5px var(--acc)}
+.rot{inset:0;container-type:size}
+.t-left .rot,.t-right .rot{inset:auto;left:50%;top:50%;width:100cqh;height:100cqw}
+.t-left .rot{transform:translate(-50%,-50%) rotate(-90deg)}
+.t-right .rot{transform:translate(-50%,-50%) rotate(90deg)}
 </style>
 </head>
 <body>
@@ -110,7 +122,7 @@ nav .armed{background:#d5160c;color:#fff}
 <p class="cu"><b>NO TIME LIMIT.</b> Both clocks start at 00:00 and count the time each player uses.</p>
 <p class="cd">Pick a preset, or type, drag or step each value.</p><div class="cd">
 <div class="presets" id="presets"></div>
-<div class="fields">
+<div class="fields" id="tf">
 <label>White minutes<input id="wm" type="number" min="0" max="999" value="5"></label>
 <label>White seconds<input id="ws" type="number" min="0" max="59" value="0"></label>
 <label>Black minutes<input id="bm" type="number" min="0" max="999" value="5"></label>
@@ -124,19 +136,21 @@ nav .armed{background:#d5160c;color:#fff}
 <label>White label<input id="wl" maxlength="20" placeholder="Optional"></label>
 <label>Black name<input id="bn" maxlength="16" value="BLACK"></label>
 <label>Black label<input id="bl" maxlength="20" placeholder="Optional"></label>
-<label>Moves first<select id="first"><option value="w">White</option><option value="b">Black</option></select></label>
+<label class="wide">Moves first<select id="first"><option value="w">White</option><option value="b">Black</option></select></label>
 </div></fieldset>
 <div id="home" style="grid-column:1/-1">
 <fieldset id="look"><legend>Appearance</legend>
 <div class="fields">
-<label>Orientation<select id="orient"><option value="horizontal">Landscape</option><option value="vertical">Portrait</option></select></label>
+<label class="wide">Layout<select id="orient"><option value="horizontal">Landscape</option><option value="vertical">Portrait</option></select></label>
+<label class="wide">Text direction<select id="txt"><option value="up">Upright</option><option value="left">Turn left</option><option value="right">Turn right</option></select></label>
 <label>White color<input id="wc" type="color" value="#ffffff"></label>
 <label>Black color<input id="bc" type="color" value="#000000"></label>
-<label>Theme<select id="theme"><option value="dark">Industrial Dark</option><option value="light">Light Industrial</option></select></label>
-<label>Active indicator<select id="ind"><option value="border">Accent border</option><option value="fill">Background highlight</option></select></label>
-<label>Sound effects<select id="sound"><option>On</option><option>Off</option></select></label>
-<label class="cd">Low-time warning (sec)<input id="warn" type="number" min="0" max="600" value="30"></label>
+<label>Theme<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+<label>Active indicator<select id="ind"><option value="border">Border</option><option value="fill">Fill</option></select></label>
+<label>Sound<select id="sound"><option>On</option><option>Off</option></select></label>
 <label>Fullscreen on start<select id="autofs"><option>Off</option><option>On</option></select></label>
+<label class="cd">Low-time warning<select id="warnon"><option>On</option><option>Off</option></select></label>
+<label class="cd">Warn at (sec)<input id="warn" type="number" min="0" max="600" value="30"></label>
 </div></fieldset>
 <div id="preview" aria-label="Clock preview"><div></div><div></div></div>
 <button type="button" data-a="layout" class="layout"></button></div>
@@ -171,14 +185,16 @@ const PRESETS={Bullet:["1+0","2+1"],Blitz:["3+0","3+2","5+0","5+3"],Rapid:["10+0
 const panels=[...document.querySelectorAll(".panel")];
 let mode="down", G=null, audio=null, lastPress=-1e9;
 
-function markPreset(v){document.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.preset===v))}
-for(const [group,list] of Object.entries(PRESETS)) for(const v of list){
+function markPreset(v){document.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.preset===v));$("tf").hidden=v!=="Custom"}
+for(const [group,list] of Object.entries(PRESETS)){
+  const t=document.createElement("span");t.className="gt";t.textContent=group;$("presets").append(t);
+  for(const v of list){
   const b=document.createElement("button");b.type="button";b.dataset.preset=v;
-  b.innerHTML=(v==="Custom"?"Set":v)+"<small>"+group+"</small>";
+  b.textContent=v==="Custom"?"Set custom":v;if(v==="Custom")b.className="custom";
   b.onclick=()=>{markPreset(v);if(v==="Custom"){$("wm").focus();return}
     const [m,i]=v.split("+");$("wm").value=$("bm").value=m;$("inc").value=i;$("ws").value=$("bs").value=$("delay").value=0};
   $("presets").append(b);
-}
+}}
 markPreset("5+0");
 ["wm","ws","bm","bs","inc","delay"].forEach(id=>$(id).addEventListener("input",()=>markPreset("Custom")));
 
@@ -193,14 +209,15 @@ function applyLook(){
   panels.forEach(el=>paint(el,el.dataset.p));
   document.querySelectorAll(".layout").forEach(b=>b.textContent="Layout: "+($("orient").value==="vertical"?"Portrait":"Landscape"));
   document.documentElement.classList.toggle("light",$("theme").value==="light");
-  $("clocks").className=($("orient").value==="vertical"?"vertical ":"")+($("ind").value==="fill"?"fill":"");
+  $("clocks").className=($("orient").value==="vertical"?"vertical ":"")+($("ind").value==="fill"?"fill ":"")+"t-"+$("txt").value;
+  syncSeg();const wf=$("warn").closest(".field");if(wf)wf.hidden=$("warnon").value!=="On";
 }
-const warnMs=()=>Math.min(600,Math.max(0,+$("warn").value||0))*1000;
+const warnMs=()=>$("warnon").value!=="On"?0:Math.min(600,Math.max(0,+$("warn").value||0))*1000;
 
 function readConfig(){
   for(const el of $("form").querySelectorAll("input[type=number]")){
     const n=Number(el.value);
-    if(mode==="up"&&el.closest(".cd"))continue;
+    if((mode==="up"&&el.closest(".cd"))||(el.id==="warn"&&$("warnon").value!=="On"))continue;
     if(el.value===""||!Number.isInteger(n)||n<+el.min||n>+el.max)
       return fail(el,el.getAttribute("aria-label")+": enter a whole number from "+el.min+" to "+el.max+".");
   }
@@ -273,7 +290,7 @@ function fmt(ms){
   return (h?two(h)+":":"")+two(Math.floor(s/60)%60)+":"+two(s%60)+(tenth?"."+u%10:"");
 }
 panels.forEach(el=>{
-  el.innerHTML='<span class="ghost" aria-hidden="true"></span><span class="name"></span><span class="time"></span><span class="info"><b></b><span style="position:static"></span></span>';
+  el.innerHTML='<span class="rot"><span class="ghost" aria-hidden="true"></span><span class="name"></span><span class="time"></span><span class="info"><b></b><span style="position:static"></span></span></span>';
   el.addEventListener("pointerdown",e=>{if(e.button===0)press(el.dataset.p)});
   el.addEventListener("click",e=>{if(e.detail===0)press(el.dataset.p)});
 });
@@ -281,7 +298,7 @@ function render(){
   if(!G)return;
   panels.forEach(el=>{
     const p=el.dataset.p, ms=left(p), on=p===G.active&&G.status!=="over", low=!G.c.up&&ms<=warnMs()&&warnMs()>0;
-    const [ghost,name,time,info]=el.children, [tag,count]=info.children;
+    const [ghost,name,time,info]=el.firstChild.children, [tag,count]=info.children;
     ghost.textContent=p==="w"?"PLAYER 01":"PLAYER 02";
     name.textContent=G.c[p].name;
     time.textContent=fmt(ms);time.classList.toggle("long",time.textContent.length>5);
@@ -364,12 +381,22 @@ document.querySelectorAll("input[type=number]").forEach(input=>{
   box.className="field "+label.className;row.className="step";box.append(name,row);label.replaceWith(box);input.setAttribute("aria-label",name);
   const set=v=>{v=Math.min(+input.max,Math.max(+input.min,v));if(String(v)!==input.value){input.value=v;input.dispatchEvent(new Event("input",{bubbles:true}))}};
   const btn=(t,d)=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.setAttribute("aria-label",(d>0?"Increase ":"Decrease ")+name);b.onclick=()=>set((+input.value||0)+d);return b};
-  const pad=document.createElement("span");pad.className="scrub";pad.textContent="◂ drag ▸";
-  let x=null,from=0;
-  pad.onpointerdown=e=>{if(e.button)return;e.preventDefault();x=e.clientX;from=+input.value||0;pad.setPointerCapture(e.pointerId);pad.classList.add("drag");pad.textContent=from};
-  pad.onpointermove=e=>{if(x===null)return;set(from+Math.trunc((e.clientX-x)/10));pad.textContent=input.value};
-  pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=()=>{x=null;pad.classList.remove("drag");pad.textContent="◂ drag ▸"};
+  const pad=document.createElement("span");pad.className="scrub";pad.textContent="DRAG";
+  let x=null,from=0,last=0,dir=0;
+  pad.onpointerdown=e=>{if(e.button)return;e.preventDefault();x=e.clientX;from=+input.value||0;pad.setPointerCapture(e.pointerId);pad.classList.add("drag");last=x;dir=0;pad.textContent=from};
+  pad.onpointermove=e=>{if(x===null)return;set(from+Math.trunc((e.clientX-x)/10));if(e.clientX!==last){dir=Math.sign(e.clientX-last);last=e.clientX}pad.textContent=dir<0?"◂ "+input.value:dir>0?input.value+" ▸":input.value};
+  pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=()=>{x=null;pad.classList.remove("drag");pad.textContent="DRAG"};
   row.append(btn("−",-1),input,btn("+",1),pad);
+});
+/* ---------- segmented controls (selects stay as the stored value) ---------- */
+function syncSeg(){document.querySelectorAll(".seg").forEach(g=>[...g.children].forEach(b=>b.setAttribute("aria-checked",g.sel.value===b.dataset.v)))}
+document.querySelectorAll("#form select").forEach(sel=>{
+  const label=sel.parentNode, box=document.createElement("div"), seg=document.createElement("div");
+  box.className="field "+label.className;seg.className="seg";seg.sel=sel;seg.setAttribute("role","radiogroup");
+  const name=label.firstChild.textContent.trim();seg.setAttribute("aria-label",name);sel.hidden=true;
+  [...sel.options].forEach(o=>{const b=document.createElement("button");b.type="button";b.setAttribute("role","radio");b.dataset.v=o.value;b.textContent=o.textContent;
+    b.onclick=()=>{sel.value=o.value;sel.dispatchEvent(new Event("input",{bubbles:true}))};seg.append(b)});
+  box.append(name,seg,sel);label.replaceWith(box);
 });
 $("form").addEventListener("input",()=>{applyLook();preview()});
 $("presets").addEventListener("click",preview);
